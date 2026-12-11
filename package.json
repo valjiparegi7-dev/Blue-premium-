@@ -1,6 +1,6 @@
 {
-  "name": "gupshup-chat",
-  "version": "2.0.0",
+  "name": "blue-premium-chat",
+  "version": "5.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,9 @@
     "start": "node server.js"
   },
   "dependencies": {
+    "bcryptjs": "^2.4.3",
     "express": "^4.19.2",
+    "mongodb": "^6.8.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
