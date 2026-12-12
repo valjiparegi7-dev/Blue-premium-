@@ -16,7 +16,7 @@ const strip = ({ _id, ...rest }) => rest;
 
 // ---------- Storage: memory (fallback) ----------
 function memoryStore() {
-  const users = new Map(), sessions = new Map(), msgs = [], chats = new Map(), images = new Map();
+  const users = new Map(), sessions = new Map(), msgs = [], chats = new Map(), images = new Map(), cols = {};
   let seq = 0;
   return {
     kind: "memory",
@@ -41,6 +41,10 @@ function memoryStore() {
       chats.set(m.pair, { users: [m.from, m.to], last: { id: msg.id, from: msg.from, text: msg.text, type: msg.type, time: msg.time } });
       return msg;
     },
+    async put(n, id, doc) { (cols[n] = cols[n] || new Map()).set(id, { _id: id, ...doc }); },
+    async del(n, id) { if (cols[n]) cols[n].delete(id); },
+    async find(n, f) { return [...(cols[n] || new Map()).values()].filter(d => Object.entries(f).every(([k, v]) => d[k] === v)); },
+    async update(id, patch) { Object.assign(users.get(id), patch); },
     async addImage(id, pair, data) { images.set(id, { pair, data }); },
     async getImage(id) { return images.get(id) || null; },
     async getMessages(pair, after) {
@@ -101,6 +105,10 @@ async function mongoStore(uri) {
         { upsert: true });
       return msg;
     },
+    async put(n, id, doc) { await db.collection(n).replaceOne({ _id: id }, { _id: id, ...doc }, { upsert: true }); },
+    async del(n, id) { await db.collection(n).deleteOne({ _id: id }); },
+    async find(n, f) { return db.collection(n).find(f).limit(2000).toArray(); },
+    async update(id, patch) { await U.updateOne({ _id: id }, { $set: patch }); },
     async addImage(id, pair, data) { await I.insertOne({ _id: id, pair, data }); },
     async getImage(id) { return I.findOne({ _id: id }); },
     async getMessages(pair, after) {
@@ -200,8 +208,11 @@ app.post("/api/search", auth, h(async (req, res) => {
   const q = String(req.body.q || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
   if (!q) return res.json({ users: [] });
   const list = await store.searchUsers(q, req.user);
-  const v = await store.photoVers(list);
-  res.json({ users: list.map(u => ({ username: u, online: isOnline(u), photoVer: v[u] })) });
+  const blockers = new Set((await store.find("blocks", { to: req.user })).map(b => b.from));
+  const mine = new Set((await store.find("follows", { from: req.user })).map(f => f.to));
+  const shown = list.filter(u => !blockers.has(u));
+  const v = await store.photoVers(shown);
+  res.json({ users: shown.map(u => ({ username: u, online: isOnline(u), photoVer: v[u], iFollow: mine.has(u) })) });
 }));
 
 app.post("/api/chats", auth, h(async (req, res) => {
@@ -232,6 +243,7 @@ app.post("/api/send", auth, h(async (req, res) => {
   } else if (!text) return res.status(400).json({ error: "Khaali message nahi bhej sakte" });
   if (to === req.user) return res.status(400).json({ error: "Khud ko message nahi bhej sakte" });
   if (!USERNAME_RE.test(to) || !(await store.getUser(to))) return res.status(404).json({ error: "Ye user nahi mila" });
+  if (await isBlocked(req.user, to) || await isBlocked(to, req.user)) return res.status(403).json({ error: "Aap is user ko message nahi bhej sakte" });
   const pair = pairOf(req.user, to);
   if (img) await store.addImage(img, pair, req.body.image);
   const message = await store.addMessage({ pair, from: req.user, to, type, text, ...(img ? { img } : {}) });
@@ -242,6 +254,66 @@ app.post("/api/image", auth, h(async (req, res) => {
   const im = await store.getImage(String(req.body.id || ""));
   if (!im || !im.pair.split(":").includes(req.user)) return res.status(404).json({ error: "Photo nahi mili" });
   res.json({ data: im.data });
+}));
+
+// ---------- Follow / Block / Profile ----------
+const cleanUser = x => String(x || "").toLowerCase();
+const isBlocked = async (a, b) => (await store.find("blocks", { from: a, to: b })).length > 0;
+const validTarget = async (me, u) => USERNAME_RE.test(u) && u !== me && !!(await store.getUser(u));
+
+app.post("/api/follow", auth, h(async (req, res) => {
+  const u = cleanUser(req.body.user);
+  if (!(await validTarget(req.user, u))) return res.status(400).json({ error: "Galat user" });
+  const id = req.user + ">" + u;
+  if (req.body.on) {
+    if (await isBlocked(u, req.user) || await isBlocked(req.user, u)) return res.status(403).json({ error: "Aap is user ko follow nahi kar sakte" });
+    await store.put("follows", id, { from: req.user, to: u, t: Date.now() });
+  } else await store.del("follows", id);
+  res.json({ ok: true });
+}));
+
+app.post("/api/block", auth, h(async (req, res) => {
+  const u = cleanUser(req.body.user);
+  if (!(await validTarget(req.user, u))) return res.status(400).json({ error: "Galat user" });
+  if (req.body.on) {
+    await store.put("blocks", req.user + ">" + u, { from: req.user, to: u, t: Date.now() });
+    await store.del("follows", req.user + ">" + u);
+    await store.del("follows", u + ">" + req.user);
+  } else await store.del("blocks", req.user + ">" + u);
+  res.json({ ok: true });
+}));
+
+app.post("/api/blocks", auth, h(async (req, res) => {
+  const list = (await store.find("blocks", { from: req.user })).map(b => b.to);
+  const v = await store.photoVers(list);
+  res.json({ users: list.map(u => ({ username: u, photoVer: v[u] })) });
+}));
+
+app.post("/api/friends", auth, h(async (req, res) => {
+  const out = new Set((await store.find("follows", { from: req.user })).map(f => f.to));
+  const mutual = (await store.find("follows", { to: req.user })).map(f => f.from).filter(u => out.has(u));
+  const v = await store.photoVers(mutual);
+  res.json({ users: mutual.map(u => ({ username: u, photoVer: v[u] })) });
+}));
+
+app.post("/api/profile/get", auth, h(async (req, res) => {
+  const u = cleanUser(req.body.username);
+  const doc = USERNAME_RE.test(u) ? await store.getUser(u) : null;
+  if (!doc) return res.status(404).json({ error: "User nahi mila" });
+  if (await isBlocked(u, req.user)) return res.json({ username: u, blockedMe: true });
+  const followers = await store.find("follows", { to: u });
+  const following = await store.find("follows", { from: u });
+  res.json({
+    username: u, bio: doc.bio || "", photoVer: doc.photoVer || 0,
+    followers: followers.length, following: following.length,
+    iFollow: followers.some(f => f.from === req.user), followsMe: following.some(f => f.to === req.user),
+    iBlocked: await isBlocked(req.user, u), isMe: u === req.user
+  });
+}));
+
+app.post("/api/profile/bio", auth, h(async (req, res) => {
+  await store.update(req.user, { bio: String(req.body.bio || "").trim().slice(0, 150) });
+  res.json({ ok: true });
 }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, db: store.kind }));
