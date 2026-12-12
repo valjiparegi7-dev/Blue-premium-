@@ -84,3 +84,31 @@ label.icon.off{opacity:.5}
 .stickers button{background:none;font-size:1.8rem;padding:6px}
 .viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);display:grid;place-items:center;z-index:20;padding:16px}
 .viewer img{max-width:100%;max-height:100%;border-radius:8px}
+
+/* Stories, reels, composer */
+.ring.seen{background:#c9d3ea}.ring.add{background:var(--other)}
+.sview{position:fixed;inset:0;background:#000;z-index:30;display:flex;flex-direction:column}
+.sbars{display:flex;gap:4px;padding:10px 12px 0}.sbars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.3)}.sbars i.on{background:#fff}
+.shead{display:flex;align-items:center;gap:10px;padding:10px 12px;color:#fff}.shead .av{width:34px;height:34px}.shead .nm{flex:1}
+.shead button{background:none;font-size:1.3rem;padding:4px 8px}
+.stage,.prev{position:relative;flex:1;display:grid;place-items:center;overflow:hidden}
+.stage img,.stage video{max-width:100%;max-height:100%}
+.prev{flex:none;height:340px;background:#000;border-radius:16px}
+.prev img,.prev video{max-width:100%;max-height:100%}
+.stext{position:absolute;left:12px;right:12px;bottom:18%;text-align:center;color:#fff;font-size:1.4rem;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+.ssticker{position:absolute;top:18%;right:14%;font-size:4rem}
+.smention{position:absolute;left:14px;bottom:10%;background:rgba(255,255,255,.9);color:var(--mine);padding:4px 10px;border-radius:14px;font-weight:700}
+.seg{display:flex;gap:8px;padding:12px 16px}.seg button{flex:1;background:var(--other);color:var(--ink)}.seg button.on{background:var(--mine);color:#fff}
+.comp{padding:0 16px;display:flex;flex-direction:column;gap:12px}
+.drop{display:grid;place-items:center;height:200px;border:2px dashed var(--line);border-radius:18px;background:var(--other);font-weight:600;cursor:pointer;text-align:center;padding:12px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}.chips button{flex:none;background:var(--other);color:var(--ink);padding:8px 14px;border-radius:18px;font-size:.9rem}.chips button.on{background:var(--mine);color:#fff}
+.reel{margin:14px 16px;border-radius:18px;background:#fff;border:1px solid var(--line);overflow:hidden}
+button.rhead{display:flex;align-items:center;gap:10px;width:100%;background:none;color:var(--ink);padding:10px 12px;text-align:left;border-radius:0}
+.reel video{width:100%;max-height:70vh;background:#000;display:block}
+.rbody{padding:12px;display:flex;flex-direction:column;gap:8px}.rdesc{color:var(--muted);overflow-wrap:anywhere}.rdesc a,.cms a{color:var(--mine)}
+.racts{display:flex;gap:8px;flex-wrap:wrap}.racts button{background:var(--other);color:var(--ink);padding:8px 12px;border-radius:18px;font-size:.9rem}.racts button.on{background:var(--mine);color:#fff}
+.cms{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto}.cms p{font-size:.9rem}
+.cmform{display:flex;gap:8px}.cmform button{flex:none}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px}
+button.tile{position:relative;padding:0;border-radius:6px;overflow:hidden;aspect-ratio:3/4;background:#dde6f8}
+.tile img{width:100%;height:100%;object-fit:cover}.tile span{position:absolute;right:6px;bottom:4px;color:#fff;font-size:.8rem;text-shadow:0 1px 4px #000}
