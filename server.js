@@ -307,12 +307,123 @@ app.post("/api/profile/get", auth, h(async (req, res) => {
     username: u, bio: doc.bio || "", photoVer: doc.photoVer || 0,
     followers: followers.length, following: following.length,
     iFollow: followers.some(f => f.from === req.user), followsMe: following.some(f => f.to === req.user),
-    iBlocked: await isBlocked(req.user, u), isMe: u === req.user
+    iBlocked: await isBlocked(req.user, u), isMe: u === req.user,
+    reels: (await store.find("reels", { user: u })).length
   });
 }));
 
 app.post("/api/profile/bio", auth, h(async (req, res) => {
   await store.update(req.user, { bio: String(req.body.bio || "").trim().slice(0, 150) });
+  res.json({ ok: true });
+}));
+
+// ---------- Stories & Reels (media lives on Cloudinary) ----------
+const CLOUD = "https://res.cloudinary.com/reyyavjw/";
+const okUrl = u => typeof u === "string" && u.startsWith(CLOUD) && u.length < 500;
+const newId = () => crypto.randomBytes(8).toString("hex");
+const mutualOf = async me => {
+  const out = new Set((await store.find("follows", { from: me })).map(f => f.to));
+  return (await store.find("follows", { to: me })).map(f => f.from).filter(u => out.has(u));
+};
+
+app.post("/api/story/create", auth, h(async (req, res) => {
+  const b = req.body;
+  if (!okUrl(b.url)) return res.status(400).json({ error: "Media link sahi nahi hai" });
+  await store.put("stories", newId(), {
+    user: req.user, type: b.type === "video" ? "video" : "image", url: b.url,
+    filter: String(b.filter || "").slice(0, 20), text: String(b.text || "").slice(0, 120),
+    sticker: String(b.sticker || "").slice(0, 16),
+    mention: cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20), t: Date.now()
+  });
+  res.json({ ok: true });
+}));
+
+app.post("/api/story/feed", auth, h(async (req, res) => {
+  const since = Date.now() - 24 * 3600 * 1000;
+  const users = [req.user, ...(await mutualOf(req.user))];
+  const groups = [];
+  for (const u of users) {
+    const items = (await store.find("stories", { user: u })).filter(x => x.t > since).sort((a, b) => a.t - b.t)
+      .map(({ _id, user, ...rest }) => ({ id: _id, ...rest }));
+    if (items.length) groups.push({ username: u, items });
+  }
+  const v = await store.photoVers(groups.map(g => g.username));
+  res.json({ groups: groups.map(g => ({ ...g, photoVer: v[g.username] })) });
+}));
+
+async function reelView(r, me) {
+  const rx = await store.find("reactions", { reel: r._id });
+  const cm = await store.find("comments", { reel: r._id });
+  const mine = rx.find(x => x.user === me);
+  return { id: r._id, user: r.user, url: r.url, title: r.title, desc: r.desc, filter: r.filter, t: r.t,
+    likes: rx.filter(x => x.v === 1).length, dislikes: rx.filter(x => x.v === -1).length,
+    comments: cm.length, mine: mine ? mine.v : 0 };
+}
+const blockedWith = async me => new Set([
+  ...(await store.find("blocks", { from: me })).map(b => b.to),
+  ...(await store.find("blocks", { to: me })).map(b => b.from)
+]);
+
+app.post("/api/reel/create", auth, h(async (req, res) => {
+  const b = req.body, dur = Number(b.duration) || 0, title = String(b.title || "").trim().slice(0, 80);
+  if (!okUrl(b.url)) return res.status(400).json({ error: "Video link sahi nahi hai" });
+  if (dur <= 0 || dur > 61) return res.status(400).json({ error: "Reel 60 second se zyada nahi ho sakti" });
+  if (!title) return res.status(400).json({ error: "Title likho" });
+  await store.put("reels", newId(), { user: req.user, url: b.url, title, desc: String(b.desc || "").slice(0, 500),
+    filter: String(b.filter || "").slice(0, 20), duration: dur, t: Date.now() });
+  res.json({ ok: true });
+}));
+
+app.post("/api/reel/feed", auth, h(async (req, res) => {
+  const bl = await blockedWith(req.user);
+  const list = (await store.find("reels", {})).filter(r => !bl.has(r.user)).sort((a, b) => b.t - a.t).slice(0, 20);
+  const reels = [];
+  for (const r of list) reels.push(await reelView(r, req.user));
+  const v = await store.photoVers([...new Set(list.map(r => r.user))]);
+  res.json({ reels: reels.map(r => ({ ...r, photoVer: v[r.user] })) });
+}));
+
+app.post("/api/reel/get", auth, h(async (req, res) => {
+  const r = (await store.find("reels", { _id: String(req.body.id || "") }))[0];
+  if (!r || (await blockedWith(req.user)).has(r.user)) return res.status(404).json({ error: "Reel nahi mili" });
+  const v = await store.photoVers([r.user]);
+  res.json({ reel: { ...(await reelView(r, req.user)), photoVer: v[r.user] } });
+}));
+
+app.post("/api/reel/user", auth, h(async (req, res) => {
+  const u = cleanUser(req.body.username);
+  if (!USERNAME_RE.test(u) || (await blockedWith(req.user)).has(u)) return res.json({ reels: [] });
+  const list = (await store.find("reels", { user: u })).sort((a, b) => b.t - a.t);
+  res.json({ reels: list.map(r => ({ id: r._id, url: r.url, title: r.title, filter: r.filter })) });
+}));
+
+app.post("/api/reel/react", auth, h(async (req, res) => {
+  const id = String(req.body.reel || ""), v = Number(req.body.v);
+  const r = (await store.find("reels", { _id: id }))[0];
+  if (!r) return res.status(404).json({ error: "Reel nahi mili" });
+  const key = id + ">" + req.user;
+  if (v === 1 || v === -1) await store.put("reactions", key, { reel: id, user: req.user, v });
+  else await store.del("reactions", key);
+  res.json({ reel: await reelView(r, req.user) });
+}));
+
+app.post("/api/reel/comments", auth, h(async (req, res) => {
+  const list = (await store.find("comments", { reel: String(req.body.reel || "") })).sort((a, b) => a.t - b.t).slice(-100);
+  res.json({ comments: list.map(c => ({ id: c._id, user: c.user, text: c.text, t: c.t })) });
+}));
+
+app.post("/api/reel/comment", auth, h(async (req, res) => {
+  const text = String(req.body.text || "").trim().slice(0, 300), id = String(req.body.reel || "");
+  if (!text) return res.status(400).json({ error: "Khaali comment nahi ho sakta" });
+  if (!(await store.find("reels", { _id: id })).length) return res.status(404).json({ error: "Reel nahi mili" });
+  await store.put("comments", newId(), { reel: id, user: req.user, text, t: Date.now() });
+  res.json({ ok: true });
+}));
+
+app.post("/api/reel/delete", auth, h(async (req, res) => {
+  const id = String(req.body.reel || "");
+  const r = (await store.find("reels", { _id: id }))[0];
+  if (r && r.user === req.user) await store.del("reels", id);
   res.json({ ok: true });
 }));
 
