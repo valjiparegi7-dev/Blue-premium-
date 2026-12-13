@@ -135,6 +135,17 @@ export default function App() {
   const [tab, setTab] = useState("home");
   const [view, setView] = useState(null);
   const [, setL] = useState(lang);
+  const [nc, setNc] = useState(0);
+  useEffect(() => {
+    if (!session) return;
+    let stop = false, t;
+    const tick = async () => {
+      try { const d = await call("/notifs/count", {}, session.token); if (!stop) setNc(d.count); } catch {}
+      if (!stop) t = setTimeout(tick, 20000);
+    };
+    tick();
+    return () => { stop = true; clearTimeout(t); };
+  }, [session]);
 
   function login(s) { saved.set("gs_session", s); setSession(s); }
   function logout() {
@@ -155,7 +166,7 @@ export default function App() {
   else if (view && view.type === "settings") page = <Settings session={session} onBack={back} onLogout={logout} onLang={changeLang} />;
   else if (tab === "home") page = <Home session={session} go={setView} toCreate={() => { setView(null); setTab("create"); }} />;
   else if (tab === "create") page = <Create session={session} done={() => setTab("home")} />;
-  else if (tab === "messages") page = <MessagesTab session={session} go={setView} onAuthFail={logout} />;
+  else if (tab === "messages") page = <MessagesTab session={session} go={setView} onAuthFail={logout} nc={nc} onRead={() => setNc(0)} />;
   else if (tab === "search") page = <SearchTab session={session} go={setView} />;
   else page = <ProfileView key="me" session={session} user={session.username} go={setView} onAuthFail={logout} toCreate={() => { setView(null); setTab("create"); }} />;
 
@@ -165,7 +176,7 @@ export default function App() {
       <nav className="nav">
         {["home", "create", "messages", "search", "profile"].map(k => (
           <button key={k} className={(tab === k && !view ? "on " : "") + (k === "create" ? "plus" : "")}
-            aria-label={x(k)} onClick={() => { setView(null); setTab(k); }}>{ICONS[k]}</button>
+            aria-label={x(k)} onClick={() => { setView(null); setTab(k); }}>{ICONS[k]}{k === "messages" && nc > 0 && <u className="badge">{nc > 9 ? "9+" : nc}</u>}</button>
         ))}
       </nav>
     </div>
@@ -525,9 +536,18 @@ function Create({ session, done }) {
   );
 }
 
-function MessagesTab({ session, go, onAuthFail }) {
+const ntext = n => n.type === "follow" ? "ne aapko follow kiya"
+  : n.type === "like" ? "ne aapki reel ko like kiya"
+  : n.type === "comment" ? "ne comment kiya: " + n.text
+  : n.where === "story" ? "ne aapko story mein mention kiya"
+  : "ne comment mein aapko mention kiya: " + n.text;
+
+function MessagesTab({ session, go, onAuthFail, nc, onRead }) {
+  const [sub, setSub] = useState("chats");
   const [chats, setChats] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [notifs, setNotifs] = useState(null);
+  const [seen, setSeen] = useState(0);
   const read = saved.get("gs_read_" + session.username, {});
   useEffect(() => {
     let stop = false, timer;
@@ -539,25 +559,53 @@ function MessagesTab({ session, go, onAuthFail }) {
     load();
     return () => { stop = true; clearTimeout(timer); };
   }, []);
+  useEffect(() => {
+    if (sub !== "notifs") return;
+    call("/notifs/list", {}, session.token).then(d => {
+      setNotifs(d.notifs); setSeen(d.seen);
+      call("/notifs/read", {}, session.token).then(onRead).catch(() => {});
+    }).catch(() => setNotifs([]));
+  }, [sub]);
   return (
     <>
       <TopBar title={x("messages")} />
-      <div className="list">
-        {chats.map(c => {
-          const unread = c.last.from !== session.username && c.last.id > (read[c.with] || 0);
-          return (
-            <button key={c.with} className={"row" + (unread ? " unread" : "")} onClick={() => go({ type: "chat", user: c.with })}>
-              <Avatar name={c.with} ver={c.photoVer} token={session.token} />
-              <div className="grow">
-                <div className="top2"><Name u={c.with} /><span className="muted small">{fmt(c.last.time)}</span></div>
-                <div className="preview">{c.last.from === session.username ? "Aap: " : ""}{preview(c.last)}</div>
-              </div>
-              {unread && <span className="dot" />}
-            </button>
-          );
-        })}
-        {loaded && !chats.length && <p className="empty">Abhi koi chat nahi. Search tab se kisi ko dhundo, profile kholo aur Message dabao.</p>}
+      <div className="seg">
+        <button className={sub === "chats" ? "on" : ""} onClick={() => setSub("chats")}>Messages</button>
+        <button className={sub === "notifs" ? "on" : ""} onClick={() => setSub("notifs")}>Notifications{nc > 0 ? " (" + nc + ")" : ""}</button>
       </div>
+      {sub === "chats" ? (
+        <div className="list">
+          {chats.map(c => {
+            const unread = c.last.from !== session.username && c.last.id > (read[c.with] || 0);
+            return (
+              <button key={c.with} className={"row" + (unread ? " unread" : "")} onClick={() => go({ type: "chat", user: c.with })}>
+                <Avatar name={c.with} ver={c.photoVer} token={session.token} />
+                <div className="grow">
+                  <div className="top2"><Name u={c.with} /><span className="muted small">{fmt(c.last.time)}</span></div>
+                  <div className="preview">{c.last.from === session.username ? "Aap: " : ""}{preview(c.last)}</div>
+                </div>
+                {unread && <span className="dot" />}
+              </button>
+            );
+          })}
+          {loaded && !chats.length && <p className="empty">Abhi koi chat nahi. Search tab se kisi ko dhundo, profile kholo aur Message dabao.</p>}
+        </div>
+      ) : (
+        <div className="list">
+          {(notifs || []).map(n => (
+            <button key={n.id} className={"row" + (n.t > seen ? " unread" : "")}
+              onClick={() => n.reel ? go({ type: "reel", id: n.reel }) : go({ type: "profile", user: n.from })}>
+              <Avatar name={n.from} ver={n.photoVer} token={session.token} />
+              <div className="grow">
+                <div className="preview nt"><b>{n.from}</b> {ntext(n)}</div>
+                <span className="muted small">{fmt(n.t)}</span>
+              </div>
+              {n.t > seen && <span className="dot" />}
+            </button>
+          ))}
+          {notifs && !notifs.length && <p className="empty">Abhi koi notification nahi hai. Like, comment, mention aur follow yahan dikhenge.</p>}
+        </div>
+      )}
     </>
   );
 }
@@ -837,7 +885,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
   );
   if (page === "about") return (
     <Page title="About">
-      <div className="item"><span>Blue Premium</span><b>v10</b></div>
+      <div className="item"><span>Blue Premium</span><b>v11</b></div>
     </Page>
   );
 
