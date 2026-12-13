@@ -9,6 +9,13 @@ const saved = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
 
+const A11Y = "gs_a11y";
+function applyA11y(o) {
+  const c = document.documentElement.classList;
+  c.toggle("a11y-large", !!o.large); c.toggle("a11y-contrast", !!o.contrast); c.toggle("a11y-still", !!o.still);
+}
+applyA11y(saved.get(A11Y, {}));
+
 async function call(path, body, token) {
   let res;
   try {
@@ -43,7 +50,7 @@ function loadPhoto(name, ver, token) {
   return photos[k];
 }
 
-function Avatar({ name, ver, token, big, mid }) {
+function Avatar({ name, ver, token, big, mid, lg }) {
   const [src, setSrc] = useState(null);
   useEffect(() => {
     if (!ver) { setSrc(null); return; }
@@ -51,7 +58,7 @@ function Avatar({ name, ver, token, big, mid }) {
     loadPhoto(name, ver, token).then(p => { if (live) setSrc(p); });
     return () => { live = false; };
   }, [name, ver]);
-  const cls = "av" + (big ? " big" : mid ? " mid" : "");
+  const cls = "av" + (big ? " big" : mid ? " mid" : lg ? " lg" : "");
   return src ? <img className={cls} src={src} alt="" /> : <div className={cls}>{name[0].toUpperCase()}</div>;
 }
 
@@ -123,8 +130,26 @@ const Tick = () => (
   </svg>
 );
 const Name = ({ u }) => <span className="nm"><b>{u}</b>{isVerified(u) && <Tick />}</span>;
-const TopBar = ({ title, onBack, right }) => (
-  <header className="top">
+const Logo = ({ size = 40 }) => (
+  <svg className="blogo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+    <defs><linearGradient id="blg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#4a9bff" /><stop offset="1" stopColor="#1240c8" /></linearGradient></defs>
+    <path d="M12 21h40a6 6 0 0 1 6 6v21a6 6 0 0 1-6 6H35l-10 8v-8H12a6 6 0 0 1-6-6V27a6 6 0 0 1 6-6z" fill="url(#blg)" />
+    <text x="32" y="48" textAnchor="middle" fontSize="28" fontWeight="800" fill="#fff" fontFamily="system-ui,sans-serif">B</text>
+    <path d="M17 19l3-10 8 6 4-9 4 9 8-6 3 10z" fill="#f7c948" stroke="#c88a10" strokeWidth="1.2" strokeLinejoin="round" />
+  </svg>
+);
+const IC = {
+  bell: svg(<><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 20a2 2 0 0 0 4 0" /></>),
+  reel: svg(<><rect x="3" y="4" width="18" height="16" rx="4" /><path d="M3 9h18M8 4l3 5M14 4l3 5" /><path d="M10 13l5 3-5 3z" fill="currentColor" /></>),
+  grid: svg(<><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></>),
+  heart: svg(<path d="M12 21s-8-5.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 11-8 11z" />),
+  bars: svg(<path d="M5 20V12M12 20V5M19 20v-5" />),
+  people: svg(<><circle cx="9" cy="8" r="3.5" /><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2.2.6 4 2.2 4 5.2" /></>),
+  heartOutline: svg(<path d="M12 21s-8-5.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 11-8 11z" />),
+  exit: svg(<><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4" /><path d="M16 8l4 4-4 4M20 12H9" /></>)
+};
+const TopBar = ({ title, onBack, right, cls }) => (
+  <header className={"top" + (cls ? " " + cls : "")}>
     {onBack && <button className="ghost back" onClick={onBack} aria-label="Wapas">←</button>}
     <b className="grow">{title}</b>{right}
   </header>
@@ -165,8 +190,8 @@ export default function App() {
   else if (view && view.type === "reel") page = <ReelPage session={session} id={view.id} onBack={back} go={setView} />;
   else if (view && view.type === "settings") page = <Settings session={session} onBack={back} onLogout={logout} onLang={changeLang} />;
   else if (tab === "home") page = <Home session={session} go={setView} toCreate={() => { setView(null); setTab("create"); }} />;
-  else if (tab === "create") page = <Create session={session} done={() => setTab("home")} />;
-  else if (tab === "messages") page = <MessagesTab session={session} go={setView} onAuthFail={logout} nc={nc} onRead={() => setNc(0)} />;
+  else if (tab === "create") page = <Create session={session} done={() => setTab("home")} toSettings={() => setView({ type: "settings" })} />;
+  else if (tab === "messages") page = <MessagesTab session={session} go={setView} onAuthFail={logout} nc={nc} onRead={() => setNc(0)} toSearch={() => { setView(null); setTab("search"); }} />;
   else if (tab === "search") page = <SearchTab session={session} go={setView} />;
   else page = <ProfileView key="me" session={session} user={session.username} go={setView} onAuthFail={logout} toCreate={() => { setView(null); setTab("create"); }} />;
 
@@ -345,10 +370,10 @@ function ReelCard({ r, session, go, onUpdate, onDelete }) {
         <b>{r.title}</b>
         {r.desc && <p className="rdesc">{linkify(r.desc)}</p>}
         <div className="racts">
-          <button className={r.mine === 1 ? "on" : ""} onClick={() => react(1)}>👍 {r.likes}</button>
-          <button className={r.mine === -1 ? "on" : ""} onClick={() => react(-1)}>👎 {r.dislikes}</button>
-          <button onClick={toggle}>💬 {r.comments}</button>
-          <button onClick={share}>↗ Share</button>
+          <button className={r.mine === 1 ? "on" : ""} onClick={() => react(1)}>👍 {r.hideCounts ? "" : r.likes}</button>
+          <button className={r.mine === -1 ? "on" : ""} onClick={() => react(-1)}>👎 {r.hideCounts ? "" : r.dislikes}</button>
+          <button onClick={toggle}>💬 {r.hideCounts ? "" : r.comments}</button>
+          {!r.noShare && <button onClick={share}>↗ Share</button>}
           {r.user === session.username && <button onClick={del}>🗑</button>}
         </div>
         {open && (
@@ -380,10 +405,10 @@ const COLORS = ["#ffffff", "#000000", "#ff3b30", "#ffcc00", "#34c759", "#0a84ff"
 const ADJ0 = [100, 100, 100, 0];
 const SLIDERS = [["Brightness", 0, 50, 150], ["Contrast", 1, 50, 150], ["Saturation", 2, 0, 200], ["Warmth", 3, 0, 60]];
 
-function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone }) {
+function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool, initAud }) {
   const story = kind === "story";
   const [src] = useState(() => URL.createObjectURL(file));
-  const [tool, setTool] = useState(null);
+  const [tool, setTool] = useState(initTool || null);
   const [text, setText] = useState("");
   const [sticker, setSticker] = useState("");
   const [mention, setMention] = useState("");
@@ -393,7 +418,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone }) {
   const [music, setMusic] = useState(null);
   const [vdur, setVdur] = useState(0);
   const [trim, setTrim] = useState(null);
-  const [aud, setAud] = useState("all");
+  const [aud, setAud] = useState(initAud || "all");
   const [color, setColor] = useState("#ffffff");
   const [step, setStep] = useState("edit");
   const [title, setTitle] = useState("");
@@ -588,47 +613,80 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone }) {
   );
 }
 
-function Create({ session, done }) {
+function Create({ session, done, toSettings }) {
   const [mode, setMode] = useState("story");
   const [sf, setSf] = useState(null);
   const [err, setErr] = useState("");
+  const [aud, setAud] = useState("all");
+  const inp = useRef(null), want = useRef(null);
+  const accGallery = mode === "story" ? "image/*,video/*" : mode === "reel" ? "video/*" : "image/*";
+  function choose(accept, capture, tool) {
+    setErr("");
+    want.current = tool || null;
+    inp.current.accept = accept;
+    if (capture) inp.current.setAttribute("capture", capture); else inp.current.removeAttribute("capture");
+    inp.current.click();
+  }
   function pick(e) {
     const f = e.target.files[0];
     e.target.value = "";
     if (!f) return;
     if (mode === "reel" && !f.type.startsWith("video")) return setErr("Reel ke liye video chuno");
     if (mode === "post" && !f.type.startsWith("image")) return setErr("Post ke liye photo chuno");
-    setErr(""); setSf({ file: f, isVideo: f.type.startsWith("video") });
+    setErr(""); setSf({ file: f, isVideo: f.type.startsWith("video"), tool: want.current });
   }
-  if (sf) return <StoryEditor file={sf.file} isVideo={sf.isVideo} kind={mode} token={session.token} me={session.username} onClose={() => setSf(null)} onDone={() => { setSf(null); done(); }} />;
-  const Tile = ({ ic, lb, desc, accept, cap, featured }) => (
-    <label className={"uploadtile" + (featured ? " featured" : "")}>
-      <span className="uploadicon">{ic}</span><b>{lb}</b><small>{desc}</small>
-      <input type="file" hidden accept={accept} capture={cap} onChange={pick} />
-    </label>
-  );
+  function soon(n) { setErr(n + " jaldi aa raha hai ✨"); }
+  function useTool(t) {
+    if (t.only && t.only !== mode) return setErr(t.lb + " sirf " + t.only + " mein chalta hai");
+    if (t.soon) return soon(t.lb);
+    choose(accGallery, null, t.key);
+  }
+  if (sf) return <StoryEditor file={sf.file} isVideo={sf.isVideo} kind={mode} token={session.token} me={session.username}
+    initTool={sf.tool} initAud={mode === "story" ? aud : "all"} onClose={() => setSf(null)} onDone={() => { setSf(null); done(); }} />;
+
+  const Big = ({ cls, ic, lb, onClick }) => <button className={"cbig " + cls} onClick={onClick}><span>{ic}</span><b>{lb}</b></button>;
+  const Small = t => <button key={t.lb} className="csmall" onClick={() => useTool(t)}>{t.isNew && <em>New</em>}<span>{t.ic}</span><b>{t.lb}</b></button>;
+  const CREATE_TOOLS = [
+    { lb: "AI Edit", ic: "✨", soon: 1, isNew: 1 }, { lb: "Music", ic: "♫", key: "music" }, { lb: "Templates", ic: "▣", soon: 1 },
+    { lb: "Poll", ic: "▮▮", soon: 1 }, { lb: "Questions", ic: "?", soon: 1 }, { lb: "GIF", ic: "GIF", soon: 1 }, { lb: "Link", ic: "🔗", soon: 1 }
+  ];
+  const MORE_TOOLS = [
+    { lb: "Text", ic: "Aa", key: "text" }, { lb: "Stickers", ic: "☺", key: "sticker" }, { lb: "Mention", ic: "@", key: "mention", only: "story" },
+    { lb: "Location", ic: "⌖", soon: 1 }, { lb: "Draw", ic: "✎", key: "draw", only: "story" }, { lb: "Frame", ic: "▨", soon: 1 }, { lb: "Add yours", ic: "◎", soon: 1 }
+  ];
+  const label = mode === "story" ? "Story" : mode === "reel" ? "Reel" : "Post";
   return (
     <div className="addstory uploadstudio">
-      <div className="studiohead">
-        <button onClick={done} aria-label="Band karo">✕</button>
-        <div><small>BLUE PREMIUM STUDIO</small><b>Create something amazing</b></div>
-        <span className="studio-crown">♛</span>
+      <input ref={inp} type="file" hidden onChange={pick} />
+      <div className="cs-head">
+        <button className="cs-round" onClick={done} aria-label="Band karo">✕</button>
+        <b>{mode === "story" ? "Add to story" : mode === "reel" ? "Create a Reel" : "Create a Post"}</b>
+        <button className="cs-round" onClick={toSettings} aria-label="Settings">⚙</button>
       </div>
-      <div className="studio-intro"><span className="studio-kicker">CREATE & SHARE</span><h2>{mode === "story" ? "Add to Story" : mode === "reel" ? "Create a Reel" : "Create a Post"}</h2><p>Apni memories aur creativity duniya ke saath share karo.</p></div>
-      <div className="studio-tabs">
-        {[["story", "◉", "Story"], ["reel", "▶", "Reel"], ["post", "▧", "Post"]].map(([k, ic, n]) => (
+      <div className="cs-tabs">
+        {[["story", "◉", "Story"], ["reel", "▶", "Reel"], ["post", "▦", "Post"]].map(([k, ic, n]) => (
           <button key={k} className={mode === k ? "active" : ""} onClick={() => { setMode(k); setErr(""); }}><span>{ic}</span>{n}</button>
         ))}
       </div>
-      <div className="studio-section"><div><b>Start creating</b><small>Choose how you want to upload</small></div><span>STEP 01</span></div>
-      <div className="uploadgrid">
-        {mode !== "reel" && <Tile ic="📷" lb="Camera" desc="Capture a moment" accept="image/*" cap="environment" />}
-        {mode !== "post" && <Tile ic="🎬" lb="Video" desc="Record a video" accept="video/*" cap="environment" />}
-        <Tile ic="▧" lb="Gallery" desc="Choose from device" accept={mode === "story" ? "image/*,video/*" : mode === "reel" ? "video/*" : "image/*"} featured />
+      <div className="cs-row"><h3>Recents <i>⌄</i></h3></div>
+      <div className="cs-big">
+        {mode !== "reel" && <Big cls="cam" ic="📷" lb="Camera" onClick={() => choose("image/*", "environment")} />}
+        {mode !== "post" && <Big cls="vid" ic="🎬" lb="Video" onClick={() => choose("video/*", "environment")} />}
+        <Big cls="gal" ic="🖼" lb="Gallery" onClick={() => choose(accGallery)} />
       </div>
-      <div className="studio-tip"><span>✦</span><div><b>Make it yours</b><small>Next step mein available editor se text, stickers, effects, music aur trim add kar sakte ho.</small></div></div>
-      <div className="err pad">{err}</div>
-      <p className="studio-foot">BLUE PREMIUM <i>•</i> CREATE WITH CONFIDENCE</p>
+      <h3 className="cs-h">Create</h3>
+      <div className="cs-tools">{CREATE_TOOLS.map(Small)}</div>
+      <h3 className="cs-h">More options</h3>
+      <div className="cs-tools">{MORE_TOOLS.map(Small)}</div>
+      <div className="cs-err">{err}</div>
+      <div className="cs-bottom">
+        {mode === "story" && (
+          <button className={"cs-cf" + (aud === "close" ? " on" : "")} onClick={() => setAud(a => a === "close" ? "all" : "close")}>
+            <i>★</i><div><b>Close Friends</b><small>{aud === "close" ? "Selected ✓ — sirf close friends dekhenge" : "Share only with close friends"}</small></div><em>›</em>
+          </button>
+        )}
+        <button className="cs-share" onClick={() => choose(accGallery)}>➤ Share {label}</button>
+      </div>
     </div>
   );
 }
@@ -639,17 +697,20 @@ const ntext = n => n.type === "follow" ? "ne aapko follow kiya"
   : n.where === "story" ? "ne aapko story mein mention kiya"
   : "ne comment mein aapko mention kiya: " + n.text;
 
-function MessagesTab({ session, go, onAuthFail, nc, onRead }) {
+function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch }) {
   const [sub, setSub] = useState("chats");
   const [chats, setChats] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [notifs, setNotifs] = useState(null);
   const [seen, setSeen] = useState(0);
-  const read = saved.get("gs_read_" + session.username, {});
+  const [groups, setGroups] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [vreels, setVreels] = useState(null);
+  const rk = "gs_read_" + session.username;
   useEffect(() => {
     let stop = false, timer;
     async function load() {
-      try { const d = await call("/chats", {}, session.token); if (stop) return; setChats(d.chats); setLoaded(true); }
+      try { const d = await call("/chats", { read: saved.get(rk, {}) }, session.token); if (stop) return; setChats(d.chats); setLoaded(true); }
       catch (e) { if (e.status === 401) return onAuthFail(); }
       if (!stop) timer = setTimeout(load, 3000);
     }
@@ -657,37 +718,76 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead }) {
     return () => { stop = true; clearTimeout(timer); };
   }, []);
   useEffect(() => {
-    if (sub !== "notifs") return;
-    call("/notifs/list", {}, session.token).then(d => {
-      setNotifs(d.notifs); setSeen(d.seen);
-      call("/notifs/read", {}, session.token).then(onRead).catch(() => {});
-    }).catch(() => setNotifs([]));
+    if (sub === "notifs") {
+      call("/notifs/list", {}, session.token).then(d => {
+        setNotifs(d.notifs); setSeen(d.seen);
+        call("/notifs/read", {}, session.token).then(onRead).catch(() => {});
+      }).catch(() => setNotifs([]));
+    } else if (sub === "stories") {
+      call("/story/feed", {}, session.token).then(d => setGroups(d.groups)).catch(() => setGroups([]));
+    } else if (sub === "reels") {
+      call("/reel/feed", { kind: "video" }, session.token).then(d => setVreels(d.reels)).catch(() => setVreels([]));
+    }
   }, [sub]);
+  const totalUnread = chats.reduce((n, c) => n + (c.unread || 0), 0);
   return (
     <>
-      <TopBar title={x("messages")} />
-      <div className="seg">
-        <button className={sub === "chats" ? "on" : ""} onClick={() => setSub("chats")}>Messages</button>
-        <button className={sub === "notifs" ? "on" : ""} onClick={() => setSub("notifs")}>Notifications{nc > 0 ? " (" + nc + ")" : ""}</button>
+      <header className="top brandtop">
+        <Logo size={46} />
+        <b className="grow">Blue Premium</b>
+        <button className="ghost" onClick={toSearch} aria-label={x("search")}>{ICONS.search}</button>
+        <button className={"ghost bell" + (sub === "notifs" ? " on" : "")} onClick={() => setSub(sub === "notifs" ? "chats" : "notifs")} aria-label="Notifications">
+          {IC.bell}{nc > 0 && <u className="badge">{nc > 9 ? "9+" : nc}</u>}
+        </button>
+      </header>
+      <div className="bpills">
+        {[["chats", "Chats"], ["stories", "Stories"], ["reels", "Reels"]].map(([k, n]) => (
+          <button key={k} className={sub === k ? "on" : ""} onClick={() => setSub(k)}>{n}{k === "chats" && totalUnread > 0 ? <i>{totalUnread > 99 ? "99+" : totalUnread}</i> : null}</button>
+        ))}
       </div>
-      {sub === "chats" ? (
-        <div className="list">
+      {sub === "chats" && (
+        <div className="list chatlist">
           {chats.map(c => {
-            const unread = c.last.from !== session.username && c.last.id > (read[c.with] || 0);
+            const unread = c.unread || 0;
             return (
-              <button key={c.with} className={"row" + (unread ? " unread" : "")} onClick={() => go({ type: "chat", user: c.with })}>
-                <Avatar name={c.with} ver={c.photoVer} token={session.token} />
+              <button key={c.with} className={"crow" + (unread ? " unread" : "")} onClick={() => go({ type: "chat", user: c.with })}>
+                <span className="avwrap"><Avatar name={c.with} ver={c.photoVer} token={session.token} lg />{c.online && <u className="on" />}</span>
                 <div className="grow">
-                  <div className="top2"><Name u={c.with} /><span className="muted small">{fmt(c.last.time)}</span></div>
+                  <Name u={c.with} />
                   <div className="preview">{c.last.from === session.username ? "Aap: " : ""}{preview(c.last)}</div>
                 </div>
-                {unread && <span className="dot" />}
+                <div className="cmeta"><span>{fmt(c.last.time)}</span>{unread > 0 && <em>{unread > 99 ? "99+" : unread}</em>}</div>
               </button>
             );
           })}
           {loaded && !chats.length && <p className="empty">Abhi koi chat nahi. Search tab se kisi ko dhundo, profile kholo aur Message dabao.</p>}
         </div>
-      ) : (
+      )}
+      {sub === "stories" && (
+        <div className="list">
+          {open !== null && groups && <StoryViewer groups={groups} start={open} token={session.token} onClose={() => setOpen(null)} />}
+          {(groups || []).map((g, k) => (
+            <button key={g.username} className="crow" onClick={() => setOpen(k)}>
+              <span className="ring"><Avatar name={g.username} ver={g.photoVer} token={session.token} /></span>
+              <div className="grow"><Name u={g.username} /><div className="preview">{g.items.length} {g.items.length > 1 ? "stories" : "story"}</div></div>
+            </button>
+          ))}
+          {groups && !groups.length && <p className="empty">Abhi koi story nahi hai.</p>}
+        </div>
+      )}
+      {sub === "reels" && (
+        <>
+          <div className="tiles">
+            {(vreels || []).map(z => (
+              <button key={z.id} className="tile" onClick={() => go({ type: "reel", id: z.id })}>
+                <img src={thumbOf(z.url, z.kind)} alt={z.title} style={mstyle(z.filter, z.adj)} /><span>▶</span>
+              </button>
+            ))}
+          </div>
+          {vreels && !vreels.length && <p className="empty">Abhi koi reel nahi hai.</p>}
+        </>
+      )}
+      {sub === "notifs" && (
         <div className="list">
           {(notifs || []).map(n => (
             <button key={n.id} className={"row" + (n.t > seen ? " unread" : "")}
@@ -758,12 +858,17 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
   const [reels, setReels] = useState([]);
   const [story, setStory] = useState(null);
   const [showStory, setShowStory] = useState(false);
-  const [showInsights, setShowInsights] = useState(false);
+  const [ptab, setPtab] = useState("reels");
+  const [liked, setLiked] = useState(null);
 
   async function load() {
     try { const d = await call("/profile/get", { username: user }, session.token); setP(d); setBio(d.bio || ""); }
     catch (e) { if (e.status === 401) return onAuthFail(); setErr(e.message); }
   }
+  useEffect(() => {
+    if (ptab !== "liked" || !p || !p.isMe) return;
+    call("/reel/user", { username: user, liked: true }, session.token).then(d => setLiked(d.reels)).catch(() => setLiked([]));
+  }, [ptab, p && p.isMe]);
   useEffect(() => {
     load();
     call("/reel/user", { username: user }, session.token).then(d => setReels(d.reels)).catch(() => {});
@@ -803,8 +908,9 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
   if (!p) return <>{head}<p className="empty">{err || "…"}</p></>;
   if (p.blockedMe) return <>{head}<p className="empty">Ye profile available nahi hai.</p></>;
 
+  const shown = ptab === "liked" ? liked : reels.filter(z => ptab === "post" ? z.kind === "photo" : z.kind !== "photo");
   return (
-    <>
+    <div className="pvwrap">
       {head}
       <div className="ph premium-profile">
         <div className="phtop">
@@ -819,13 +925,6 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
         </div>
         {showStory && story && <StoryViewer groups={[story]} start={0} token={session.token} onClose={() => setShowStory(false)} />}
         <div className="pname"><Name u={user} /></div>
-        {p.isMe && <button className="creator-dash-toggle" onClick={() => setShowInsights(v => !v)}>{showInsights ? "Hide creator overview" : "♛  Professional dashboard"} <span>›</span></button>}
-        {showInsights && p.isMe && <div className="creator-overview">
-          <div><small>Published reels</small><b>{p.reels || 0}</b></div>
-          <div><small>Followers</small><b>{p.followers || 0}</b></div>
-          <div><small>Following</small><b>{p.following || 0}</b></div>
-          <p>Yeh overview aapke current account data par based hai. Views aur reach tabhi dikhaye jayenge jab app mein unka real tracking data available hoga.</p>
-        </div>}
         {p.bio && <p className="pbio">{p.bio}</p>}
         {p.locked && <p className="pbio muted">🔒 Ye account private hai. Reels dekhne ke liye follow karo.</p>}
         {edit && (
@@ -839,7 +938,7 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
             </div>
           </div>
         )}
-        <div className="pbtns">
+        <div className={"pbtns" + (p.isMe ? " me" : "")}>
           {p.isMe ? (
             <>
               <button onClick={() => setEdit(e => !e)}>Edit profile</button>
@@ -855,20 +954,31 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
             </>
           )}
         </div>
+        {p.isMe && (
+          <div className="pinsight">
+            <div>{IC.bars}<span><small>Total likes</small><b>{p.totalLikes || 0}</b></span></div>
+            <div>{IC.heartOutline}<span><small>Comments</small><b>{p.totalComments || 0}</b></span></div>
+            <div>{IC.people}<span><small>Followers</small><b>{p.followers || 0}</b></span></div>
+          </div>
+        )}
         {!p.isMe && !p.iBlocked && <button className="link danger" onClick={() => act("/block", { user, on: true })}>Block karo</button>}
         <div className="err">{err}</div>
       </div>
-      <div className="ptabs"><span className="on">▦</span></div>
-      {reels.length > 0 ? (
+      <div className="ptabs3">
+        <button className={ptab === "reels" ? "on" : ""} onClick={() => setPtab("reels")}>{IC.reel}<span>Reels</span></button>
+        <button className={ptab === "post" ? "on" : ""} onClick={() => setPtab("post")}>{IC.grid}<span>Post</span></button>
+        {p.isMe && <button className={ptab === "liked" ? "on" : ""} onClick={() => setPtab("liked")}>{IC.heart}<span>Like Reels</span></button>}
+      </div>
+      {shown && shown.length > 0 ? (
         <div className="tiles">
-          {reels.map(z => (
+          {shown.map(z => (
             <button key={z.id} className="tile" onClick={() => go({ type: "reel", id: z.id })}>
               <img src={thumbOf(z.url, z.kind)} alt={z.title} style={mstyle(z.filter, z.adj)} /><span>{z.kind === "photo" ? "▣" : "▶"}</span>
             </button>
           ))}
         </div>
-      ) : <p className="empty small">{p.locked ? "" : "Abhi koi reel nahi hai."}</p>}
-    </>
+      ) : <p className="empty small">{p.locked ? "" : ptab === "liked" ? "Abhi tak kisi reel ko like nahi kiya." : ptab === "post" ? "Abhi koi post nahi hai." : "Abhi koi reel nahi hai."}</p>}
+    </div>
   );
 }
 
@@ -883,6 +993,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
   const [oldP, setOldP] = useState("");
   const [newP, setNewP] = useState("");
   const [msg, setMsg] = useState("");
+  const [ax, setAx] = useState(() => saved.get(A11Y, {}));
   const tk = session.token;
   const loadBlocked = () => call("/blocks", {}, tk).then(d => setBlocked(d.users)).catch(() => {});
   useEffect(() => {
@@ -901,10 +1012,26 @@ function Settings({ session, onBack, onLogout, onLang }) {
     try { await call("/password", { old: oldP, new: newP }, tk); setMsg("Password badal gaya ✓"); setOldP(""); setNewP(""); }
     catch (e) { setMsg(e.message); }
   }
-  const Row = ({ icon, label, value, to }) => (
-    <button className="srow" onClick={() => setPage(to)}><i>{icon}</i><span>{label}</span><em>{value}</em><b>›</b></button>
+  function flipAx(k) { const n = { ...ax, [k]: !ax[k] }; setAx(n); saved.set(A11Y, n); applyA11y(n); }
+  async function download() {
+    setMsg("Taiyaar ho raha hai…");
+    try {
+      const [pr, rl, md] = await Promise.all([call("/profile/get", { username: session.username }, tk), call("/reel/user", { username: session.username }, tk), call("/me", {}, tk)]);
+      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), account: md, profile: pr, posts: rl.reels, settings: s }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "blue-premium-" + session.username + ".json"; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      setMsg("Download shuru ho gaya ✓");
+    } catch (e) { setMsg(e.message); }
+  }
+  const Row = ({ icon, label, sub, value, to, tint }) => (
+    <button className="srow" onClick={() => setPage(to)}>
+      <i style={tint ? { background: tint } : undefined}>{icon}</i>
+      <span><strong>{label}</strong>{sub && <small>{sub}</small>}</span><em>{value}</em><b>›</b>
+    </button>
   );
-  const Sw = ({ on, k }) => <button className={"sw" + (on ? " on" : "")} role="switch" aria-checked={on} onClick={() => flip(k)}><i /></button>;
+  const Sec = ({ icon, t }) => <h4><i>{icon}</i>{t}</h4>;
+  const Sw = ({ on, k, fn }) => <button className={"sw" + (on ? " on" : "")} role="switch" aria-checked={on} onClick={() => fn ? fn(k) : flip(k)}><i /></button>;
   const Page = ({ title, children }) => (
     <><TopBar title={title} onBack={() => setPage(null)} /><div className="sets">{children}</div></>
   );
@@ -925,10 +1052,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
   if (page === "privacy") return (
     <Page title="Account privacy">
       <div className="item"><div><span>Private account</span><small>Sirf aapke followers aapki reels dekh sakte hain. Naye log pehle follow karenge.</small></div><Sw on={s.private} k="private" /></div>
-    </Page>
-  );
-  if (page === "storyaud") return (
-    <Page title="Story audience">
+      <h3>Story audience</h3>
       <p className="muted small">Aapki story kaun dekh sakta hai:</p>
       {[["followers", "Mere followers", "Jo aapko follow karte hain wo dekhenge"], ["mutual", "Mutual followers", "Sirf wo jinhe aap bhi follow karte ho"], ["all", "Sab log", "Koi bhi (block kiye hue ko chhodkar)"]].map(([k, n, d]) => (
         <button key={k} className="item btn" onClick={() => { setS({ ...s, storyAud: k }); call("/settings/set", { storyAud: k }, tk).catch(() => {}); }}>
@@ -975,6 +1099,30 @@ function Settings({ session, onBack, onLogout, onLang }) {
       <div className="item"><div><span>Online status dikhao</span><small>Band karne par doosre nahi dekh paayenge ki aap online ho.</small></div><Sw on={!s.hideOnline} k="hideOnline" /></div>
     </Page>
   );
+  if (page === "sharing") return (
+    <Page title="Sharing">
+      <div className="item"><div><span>Mere content ko share karne do</span><small>Band karne par doosron ko aapki reels/posts par Share button nahi dikhega.</small></div><Sw on={!s.noShare} k="noShare" /></div>
+    </Page>
+  );
+  if (page === "counts") return (
+    <Page title="Like and view counts">
+      <div className="item"><div><span>Likes aur comments ginti chhupao</span><small>Doosre log aapki reels/posts par likes aur comments ki ginti nahi dekhenge. Aap khud apni dekh sakte ho.</small></div><Sw on={s.hideCounts} k="hideCounts" /></div>
+    </Page>
+  );
+  if (page === "download") return (
+    <Page title="Download your information">
+      <p className="muted">Apne account, profile aur posts ki copy ek file (JSON) mein download karo.</p>
+      <button className="mini" onClick={download}>Download karo</button>
+      {msg && <p className="muted small">{msg}</p>}
+    </Page>
+  );
+  if (page === "access") return (
+    <Page title="Accessibility">
+      <div className="item"><div><span>Bada text</span><small>App ka text bada dikhega.</small></div><Sw on={!!ax.large} k="large" fn={flipAx} /></div>
+      <div className="item"><div><span>High contrast</span><small>Halka text zyada gehra dikhega.</small></div><Sw on={!!ax.contrast} k="contrast" fn={flipAx} /></div>
+      <div className="item"><div><span>Animation kam karo</span><small>Move hone wale effects band.</small></div><Sw on={!!ax.still} k="still" fn={flipAx} /></div>
+    </Page>
+  );
   if (page === "language") return (
     <Page title="Language and translations">
       {Object.entries(LANGNAME).map(([k, n]) => (
@@ -1000,33 +1148,34 @@ function Settings({ session, onBack, onLogout, onLang }) {
   );
   if (page === "about") return (
     <Page title="About">
-      <div className="item"><span>Blue Premium</span><b>v12</b></div>
+      <div className="item"><span>Blue Premium</span><b>v15</b></div>
     </Page>
   );
 
   return (
     <>
-      <TopBar title="Settings and activity" onBack={onBack} />
+      <TopBar title="Settings and activity" onBack={onBack} cls="sethead" right={<span className="gearicon">⚙</span>} />
       <div className="sets2 premium-settings">
-        <h4>Your account</h4>
-        <Row icon="👤" label="Account" to="account" />
-        <h4>Who can see your content</h4>
-        <Row icon="🔒" label="Account privacy" value={s.private ? "Private" : "Public"} to="privacy" />
-        <Row icon="📖" label="Story audience" value={{ followers: "Followers", mutual: "Mutual", all: "Everyone" }[s.storyAud]} to="storyaud" />
-        <Row icon="⭐" label="Close friends" value={cf ? cf.filter(z => z.close).length : ""} to="close" />
-        <Row icon="🚫" label="Blocked" value={blocked ? blocked.length : ""} to="blocked" />
-        <h4>How others can interact with you</h4>
-        <Row icon="✉️" label="Messages" value={s.dmOnly ? "Followed only" : "Everyone"} to="messages" />
-        <Row icon="🟢" label="Activity status" value={s.hideOnline ? "Off" : "On"} to="activity" />
-        <h4>Your app and media</h4>
-        <Row icon="🌐" label="Language and translations" value={LANGNAME[lang]} to="language" />
-        <Row icon="📱" label="Device permissions" to="perms" />
-        <h4>More info and support</h4>
-        <Row icon="🛟" label="Help" to="help" />
-        <Row icon="🛡" label="Privacy Center" to="privacy2" />
-        <Row icon="ℹ️" label="About" to="about" />
-        <h4>Login</h4>
-        <button className="srow danger" onClick={onLogout}>Log out</button>
+        <Sec icon="👤" t="Your account" />
+        <Row icon="👤" tint="#e1ecff" label="Account" sub="Manage your account details" to="account" />
+        <Row icon="🔒" tint="#dfeaff" label="Account privacy" sub="Private account, who can see your content" value={s.private ? "Private" : "Public"} to="privacy" />
+        <Row icon="⭐" tint="#fff3cc" label="Close friends" sub="Share with your close friends" value={cf ? cf.filter(z => z.close).length : ""} to="close" />
+        <Row icon="🚫" tint="#ffe2e2" label="Blocked" sub="Manage blocked accounts" value={blocked ? blocked.length : ""} to="blocked" />
+        <Sec icon="👥" t="How others can interact with you" />
+        <Row icon="✉️" tint="#e1ecff" label="Messages" sub="Control who can message you" value={s.dmOnly ? "Followed only" : "Everyone"} to="messages" />
+        <Row icon="🟢" tint="#dcf6e3" label="Activity status" sub="Show when you're active" value={s.hideOnline ? "Off" : "On"} to="activity" />
+        <Row icon="🔗" tint="#e1ecff" label="Sharing" sub="Choose who can share your content" to="sharing" />
+        <Row icon="👁" tint="#e1ecff" label="Like and view counts" sub="Control who can see your likes and views" to="counts" />
+        <Sec icon="▦" t="Your app and media" />
+        <Row icon="🌐" tint="#dcf0ff" label="Language and translations" value={LANGNAME[lang]} to="language" />
+        <Row icon="📱" tint="#e1ecff" label="Device permissions" sub="Manage device access" to="perms" />
+        <Row icon="⬇️" tint="#e1ecff" label="Download your information" sub="Get a copy of your data" to="download" />
+        <Row icon="♿" tint="#dfeaff" label="Accessibility" sub="Make the app easier to use" to="access" />
+        <Sec icon="ℹ️" t="More info and support" />
+        <Row icon="🛟" tint="#ffe2e2" label="Help" sub="Get help and support" to="help" />
+        <Row icon="🛡" tint="#dfeaff" label="Privacy Center" sub="Learn about your privacy" to="privacy2" />
+        <Row icon="ℹ️" tint="#dfeaff" label="About" sub="App version, terms and more" to="about" />
+        <button className="logoutbtn" onClick={onLogout}>{IC.exit}<span>Log out</span></button>
       </div>
     </>
   );
