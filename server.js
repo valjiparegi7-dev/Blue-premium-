@@ -397,11 +397,12 @@ app.post("/api/reel/feed", auth, h(async (req, res) => {
   const bl = await blockedWith(req.user);
   const priv = new Set((await store.find("users", { private: true })).map(z => z._id));
   const fol = new Set((await store.find("follows", { from: req.user })).map(f => f.to));
-  const list = (await store.find("reels", {})).filter(r => !bl.has(r.user) && (!priv.has(r.user) || r.user === req.user || fol.has(r.user))).sort((a, b) => b.t - a.t).slice(0, 20);
+  const list = (await store.find("reels", {})).filter(r => !bl.has(r.user) && (!priv.has(r.user) || r.user === req.user || fol.has(r.user)))
+    .filter(r => (!req.body.before || r.t < Number(req.body.before)) && (!req.body.kind || (r.kind || "video") === req.body.kind)).sort((a, b) => b.t - a.t).slice(0, Math.min(Number(req.body.limit) || 20, 20));
   const reels = [];
   for (const r of list) reels.push(await reelView(r, req.user));
   const v = await store.photoVers([...new Set(list.map(r => r.user))]);
-  res.json({ reels: reels.map(r => ({ ...r, photoVer: v[r.user] })) });
+  res.json({ reels: reels.map(r => ({ ...r, photoVer: v[r.user], iFollow: fol.has(r.user) })) });
 }));
 
 app.post("/api/reel/get", auth, h(async (req, res) => {
@@ -562,6 +563,19 @@ app.post("/api/music/search", auth, h(async (req, res) => {
   let d;
   try { d = await (await fetch(url)).json(); } catch { return res.status(502).json({ error: "Music library se connect nahi ho paaya" }); }
   res.json({ tracks: (d.results || []).filter(t => t.audio).map(t => ({ id: t.id, name: t.name, artist: t.artist_name, audio: t.audio, image: t.image })) });
+}));
+
+// ---------- Followers / Following lists ----------
+app.post("/api/follow/list", auth, h(async (req, res) => {
+  const u = cleanUser(req.body.username), type = req.body.type === "following" ? "following" : "followers";
+  if (!USERNAME_RE.test(u) || !(await canSeeUser(req.user, u))) return res.status(403).json({ error: "Ye list dekh nahi sakte (account private ya block hai)" });
+  const rows = (type === "followers" ? await store.find("follows", { to: u }) : await store.find("follows", { from: u })).sort((a, b) => (b.t || 0) - (a.t || 0));
+  const names = rows.map(f => type === "followers" ? f.from : f.to);
+  const blockers = new Set((await store.find("blocks", { to: req.user })).map(b => b.from));
+  const mine = new Set((await store.find("follows", { from: req.user })).map(f => f.to));
+  const shown = names.filter(n => !blockers.has(n)).slice(0, 300);
+  const v = await store.photoVers(shown);
+  res.json({ users: shown.map(n => ({ username: n, photoVer: v[n], iFollow: mine.has(n), isMe: n === req.user })) });
 }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, db: store.kind }));
