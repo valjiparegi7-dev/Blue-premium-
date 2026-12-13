@@ -251,12 +251,17 @@ function StoryViewer({ groups, start, token, onClose }) {
         <button onClick={e => { e.stopPropagation(); onClose(); }} aria-label="Band karo">✕</button>
       </div>
       <div className="stage">
-        {it.type === "video"
-          ? <video key={it.id} src={it.url} style={st} autoPlay playsInline onEnded={next} />
-          : <img key={it.id} src={it.url} style={st} alt="" />}
-        {it.text && <div className="stext">{it.text}</div>}
-        {it.sticker && <div className="ssticker">{it.sticker}</div>}
-        {it.mention && <div className="smention">@{it.mention}</div>}
+        <div className="sfx">
+          {it.type === "video"
+            ? <video key={it.id} src={it.url} style={st} autoPlay playsInline onEnded={next} />
+            : <img key={it.id} src={it.url} style={st} alt="" />}
+          {it.draw && <img className="sdraw" src={it.draw} alt="" />}
+          {it.text && <div className="stext">{it.text}</div>}
+          {it.sticker && <div className="ssticker">{it.sticker}</div>}
+          {it.mention && <div className="smention">@{it.mention}</div>}
+          {it.caption && <div className="scap">{it.caption}</div>}
+          {it.audience === "close" && <div className="cflabel">⭐ Close friends</div>}
+        </div>
       </div>
     </div>
   );
@@ -326,49 +331,111 @@ function ReelPage({ session, id, onBack, go }) {
   );
 }
 
-function StoryEditor({ file, isVideo, token, onClose, onDone }) {
+const COLORS = ["#ffffff", "#000000", "#ff3b30", "#ffcc00", "#34c759", "#0a84ff", "#bf5af2"];
+
+function StoryEditor({ file, isVideo, token, me, onClose, onDone }) {
   const [src] = useState(() => URL.createObjectURL(file));
   const [tool, setTool] = useState(null);
   const [text, setText] = useState("");
   const [sticker, setSticker] = useState("");
   const [mention, setMention] = useState("");
+  const [caption, setCaption] = useState("");
   const [filter, setFilter] = useState("Normal");
+  const [aud, setAud] = useState("all");
+  const [color, setColor] = useState("#ffffff");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const pick = t => setTool(tool === t ? null : t);
+  const cv = useRef(null), strokes = useRef([]), cur = useRef(null);
+
+  const pos = e => { const b = cv.current.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 360, (e.clientY - b.top) / b.height * 640]; };
+  function redraw() {
+    const g = cv.current.getContext("2d");
+    g.clearRect(0, 0, 360, 640); g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = 6;
+    strokes.current.forEach(s => { g.strokeStyle = s.c; g.beginPath(); s.p.forEach(([a, b], k) => k ? g.lineTo(a, b) : g.moveTo(a, b)); g.stroke(); });
+  }
+  const down = e => { if (tool !== "draw") return; cur.current = { c: color, p: [pos(e)] }; strokes.current.push(cur.current); redraw(); };
+  const move = e => { if (!cur.current) return; cur.current.p.push(pos(e)); redraw(); };
+  const up = () => { cur.current = null; };
+
   async function share() {
     setBusy(true); setErr("");
     try {
+      const draw = strokes.current.length ? cv.current.toDataURL("image/png") : "";
       const url = isVideo ? await cloudUpload(file, "video") : await cloudUpload(await resizeImage(file, 1080), "image");
-      await call("/story/create", { url, type: isVideo ? "video" : "image", filter, text, sticker, mention }, token);
+      await call("/story/create", { url, type: isVideo ? "video" : "image", filter, text, sticker, mention, caption, draw, audience: aud }, token);
       onDone();
     } catch (e) { setErr(e.message); setBusy(false); }
   }
+  const TOOLS = [["text", "Aa", "Text"], ["sticker", "😊", "Stickers"], ["fx", "✨", "Effects"], ["mention", "@", "Mention"], ["draw", "✎", "Draw"]];
+  const media = (st) => isVideo ? <video src={src} style={st} autoPlay loop muted playsInline /> : <img src={src} style={st} alt="" />;
   return (
     <div className="edit">
-      <div className="etop">
-        <button onClick={onClose} aria-label="Band karo">✕</button>
-        <div className="etools">
-          <button className={tool === "text" ? "on" : ""} onClick={() => pick("text")}>Aa</button>
-          <button className={tool === "sticker" ? "on" : ""} onClick={() => pick("sticker")}>😊</button>
-          <button className={tool === "mention" ? "on" : ""} onClick={() => pick("mention")}>@</button>
-          <button className={tool === "filter" ? "on" : ""} onClick={() => pick("filter")}>✨</button>
+      <div className="eframe">
+        <div className="sfx">
+          {media({ filter: fcss(filter) })}
+          {text && <div className="stext">{text}</div>}
+          {sticker && <div className="ssticker">{sticker}</div>}
+          {mention && <div className="smention">@{mention}</div>}
+          <canvas ref={cv} width="360" height="640" className={"dcv" + (tool === "draw" ? " on" : "")}
+            onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+          {tool !== "fx" && tool !== "draw" && (
+            <input className="capin" value={caption} maxLength={120} placeholder="Add a caption…" onChange={e => setCaption(e.target.value)} />
+          )}
         </div>
+        {tool === null && <button className="eback" onClick={onClose} aria-label="Wapas">←</button>}
+        {tool === null && (
+          <div className="rtools">
+            {TOOLS.map(([k, ic, lb]) => (
+              <button key={k} className="rt" onClick={() => setTool(k)}><span>{lb}</span><i>{ic}</i></button>
+            ))}
+          </div>
+        )}
+        {tool === "draw" && (
+          <div className="dtop">
+            <button onClick={() => { strokes.current.pop(); redraw(); }}>↶</button>
+            <div className="cols">{COLORS.map(k => <b key={k} className={color === k ? "on" : ""} style={{ background: k }} onClick={() => setColor(k)} />)}</div>
+            <button onClick={() => setTool(null)}>Done</button>
+          </div>
+        )}
+        {(tool === "text" || tool === "mention") && (
+          <div className="inpanel">
+            <input autoFocus maxLength={tool === "text" ? 120 : 20} autoCapitalize="none"
+              placeholder={tool === "text" ? "Text likho…" : "Kisi ka username (@mention)"}
+              value={tool === "text" ? text : mention}
+              onChange={e => tool === "text" ? setText(e.target.value) : setMention(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} />
+            <button onClick={() => setTool(null)}>Done</button>
+          </div>
+        )}
+        {tool === "sticker" && (
+          <div className="stkpanel">
+            <div className="stkgrid">{STICKERS.map(s => <button key={s} onClick={() => { setSticker(sticker === s ? "" : s); setTool(null); }}>{s}</button>)}</div>
+            <button className="fxdone" onClick={() => setTool(null)}>Done</button>
+          </div>
+        )}
+        {tool === "fx" && (
+          <div className="fxbar">
+            <button className="fxdone" onClick={() => setTool(null)}>Done</button>
+            <div className="fxrow">
+              {FILTERS.map(([n]) => (
+                <button key={n} className={"fxc" + (filter === n ? " on" : "")} onClick={() => setFilter(n)}>
+                  <span>{isVideo ? <video src={src} style={{ filter: fcss(n) }} muted playsInline preload="metadata" /> : <img src={src} style={{ filter: fcss(n) }} alt="" />}</span>
+                  <small>{n}</small>
+                </button>
+              ))}
+            </div>
+            <div className="fxname">{filter}</div>
+          </div>
+        )}
       </div>
-      <div className="estage">
-        {isVideo ? <video src={src} style={{ filter: fcss(filter) }} autoPlay loop muted playsInline />
-          : <img src={src} style={{ filter: fcss(filter) }} alt="" />}
-        {text && <div className="stext">{text}</div>}
-        {sticker && <div className="ssticker">{sticker}</div>}
-        {mention && <div className="smention">@{mention}</div>}
-      </div>
-      {tool === "text" && <div className="epanel"><input autoFocus value={text} maxLength={120} placeholder="Text likho…" onChange={e => setText(e.target.value)} /></div>}
-      {tool === "mention" && <div className="epanel"><input autoFocus value={mention} maxLength={20} placeholder="Kisi ka username (@mention)" autoCapitalize="none" onChange={e => setMention(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} /></div>}
-      {tool === "sticker" && <div className="epanel stk">{STICKERS.map(s => <button key={s} onClick={() => { setSticker(sticker === s ? "" : s); setTool(null); }}>{s}</button>)}</div>}
-      {tool === "filter" && <div className="epanel chips">{FILTERS.map(([n]) => <button key={n} className={filter === n ? "on" : ""} onClick={() => setFilter(n)}>{n}</button>)}</div>}
       {err && <div className="err pad">{err}</div>}
-      <div className="ebot">
-        <button className="share" disabled={busy} onClick={share}>{busy ? "Share ho raha hai…" : "Aapki story  ➜"}</button>
+      <div className="ebar">
+        <button className={"pill" + (aud === "all" ? " sel" : "")} onClick={() => setAud("all")}>
+          <Avatar name={me} ver={0} token={token} />Your story
+        </button>
+        <button className={"pill" + (aud === "close" ? " sel" : "")} onClick={() => setAud("close")}>
+          <span className="cfstar">★</span>Close friends
+        </button>
+        <button className="go" disabled={busy} onClick={share} aria-label="Share karo">{busy ? "…" : "➜"}</button>
       </div>
     </div>
   );
@@ -414,30 +481,35 @@ function Create({ session, done }) {
       reset(); setBusy(false); done();
     } catch (e) { setErr(e.message); setBusy(false); }
   }
+  const Seg = () => (
+    <div className="seg">
+      <button className={mode === "story" ? "on" : ""} onClick={() => { setMode("story"); reset(); }}>Story</button>
+      <button className={mode === "reel" ? "on" : ""} onClick={() => { setMode("reel"); reset(); }}>Reel</button>
+    </div>
+  );
+  if (mode === "story") {
+    if (sf) return <StoryEditor file={sf.file} isVideo={sf.isVideo} token={session.token} me={session.username} onClose={reset} onDone={() => { reset(); done(); }} />;
+    return (
+      <div className="addstory">
+        <div className="ahead"><button onClick={done} aria-label="Band karo">✕</button><b>Add to story</b><span /></div>
+        <Seg />
+        <p className="arec">Recents</p>
+        <div className="agrid">
+          <label className="atile">📷<b>Camera</b><input type="file" hidden accept="image/*" capture="environment" onChange={pickStory} /></label>
+          <label className="atile">🎥<b>Video</b><input type="file" hidden accept="video/*" capture="environment" onChange={pickStory} /></label>
+          <label className="atile">🖼<b>Gallery</b><input type="file" hidden accept="image/*,video/*" onChange={pickStory} /></label>
+        </div>
+        <p className="ahint">Photo ya video chuno. Phir text, sticker, effects, mention aur drawing lagao, aur neeche ➜ dabakar share karo.</p>
+      </div>
+    );
+  }
   return (
     <>
-      <TopBar title={mode === "story" ? "Nayi story" : "Nayi reel"} />
-      <div className="seg">
-        <button className={mode === "story" ? "on" : ""} onClick={() => { setMode("story"); reset(); }}>Story</button>
-        <button className={mode === "reel" ? "on" : ""} onClick={() => { setMode("reel"); reset(); }}>Reel</button>
-      </div>
-      {sf && <StoryEditor file={sf.file} isVideo={sf.isVideo} token={session.token} onClose={reset} onDone={() => { reset(); done(); }} />}
+      <TopBar title="Nayi reel" />
+      <Seg />
       <div className="comp">
-        {mode === "story" && !sf && (
-          <>
-            <p className="muted">Step 1: Photo ya video chuno</p>
-            <div className="picks">
-              <label className="pick">🖼<b>Gallery</b><input type="file" hidden accept="image/*,video/*" onChange={pickStory} /></label>
-              <label className="pick">📷<b>Camera</b><input type="file" hidden accept="image/*" capture="environment" onChange={pickStory} /></label>
-              <label className="pick">🎥<b>Video</b><input type="file" hidden accept="video/*" capture="environment" onChange={pickStory} /></label>
-            </div>
-            <p className="muted small">Step 2: Text, sticker, @mention aur filter lagao. Step 3: "Aapki story" dabakar share karo. Story 24 ghante tak mutual followers ko dikhti hai.</p>
-          </>
-        )}
-        {mode === "reel" && !file && (
-          <label className="drop">🎬 Video chuno (60 second tak)<input type="file" hidden accept="video/*" onChange={pickReel} /></label>
-        )}
-        {mode === "reel" && file && (
+        {!file && <label className="drop">🎬 Video chuno (60 second tak)<input type="file" hidden accept="video/*" onChange={pickReel} /></label>}
+        {file && (
           <>
             <div className="prev"><video src={src} style={{ filter: fcss(filter) }} controls playsInline muted /></div>
             <div className="chips">{FILTERS.map(([n]) => <button key={n} className={filter === n ? "on" : ""} onClick={() => setFilter(n)}>{n}</button>)}</div>
@@ -634,6 +706,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
   const [me, setMe] = useState(null);
   const [blocked, setBlocked] = useState(null);
   const [pw, setPw] = useState(false);
+  const [cf, setCf] = useState(null);
   const [oldP, setOldP] = useState("");
   const [newP, setNewP] = useState("");
   const [msg, setMsg] = useState("");
@@ -685,6 +758,22 @@ function Settings({ session, onBack, onLogout, onLang }) {
           </div>
         ))}
 
+        <h3>Stories</h3>
+        <button className="item btn" onClick={() => cf ? setCf(null) : call("/close/list", {}, tk).then(d => setCf(d.users)).catch(() => {})}>
+          <span>Close friends</span><b>{cf ? "⌃" : "›"}</b>
+        </button>
+        {cf && !cf.length && <p className="muted small">Jab koi aapko follow karega aur aap use, tab yahan dikhega.</p>}
+        {(cf || []).map(f => (
+          <div key={f.username} className="row">
+            <Avatar name={f.username} ver={f.photoVer} token={tk} />
+            <div className="grow"><Name u={f.username} /></div>
+            <button className={"mini" + (f.close ? "" : " alt")} onClick={async () => {
+              await call("/close/set", { user: f.username, on: !f.close }, tk).catch(() => {});
+              setCf(l => l.map(z => z.username === f.username ? { ...z, close: !f.close } : z));
+            }}>{f.close ? "★ Added" : "Add"}</button>
+          </div>
+        ))}
+
         <h3>{x("language")}</h3>
         <div className="acts">
           {[["en", "English"], ["hi", "हिन्दी"], ["gu", "ગુજરાતી"]].map(([k, n]) => (
@@ -693,11 +782,170 @@ function Settings({ session, onBack, onLogout, onLang }) {
         </div>
 
         <h3>Help</h3>
-        <div className="item"><span>Blue Premium</span><b>v8</b></div>
+        <div className="item"><span>Blue Premium</span><b>v9</b></div>
         <p className="muted small">Story 24 ghante baad hat jaati hai. Reel 60 second tak ki ho sakti hai.</p>
 
         <button className="mini alt wide danger" onClick={onLogout}>{x("logout")}</button>
       </div>
     </>
+  );
+}
+
+function Auth({ onLogin }) {
+  const [mode, setMode] = useState("login");
+  const [username, setUsername] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [password, setPassword] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const signup = mode === "signup";
+
+  async function submit(e) {
+    e.preventDefault();
+    setErr("");
+    setBusy(true);
+    try {
+      const d = await call(signup ? "/signup" : "/login", signup ? { username, mobile, password } : { id: username, password });
+      onLogin({ token: d.token, username: d.username });
+    } catch (e) {
+      setErr(e.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="center">
+      <form className="card" onSubmit={submit}>
+        <div className="logo">B</div>
+        <h1>Blue Premium</h1>
+        <p className="muted">{signup ? "Naya account banao" : "Apne account mein login karo"}</p>
+        <input value={username} maxLength={signup ? 20 : 16} placeholder={signup ? "Username" : "Username ya mobile number"}
+          autoCapitalize="none" autoComplete="username"
+          onChange={e => setUsername(signup ? e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "") : e.target.value.trim())} />
+        {signup && <input type="tel" value={mobile} maxLength={16} placeholder="Mobile number" autoComplete="tel"
+          onChange={e => setMobile(e.target.value.replace(/[^\d+]/g, ""))} />}
+        <input type="password" value={password} maxLength={100} placeholder="Password"
+          autoComplete={signup ? "new-password" : "current-password"}
+          onChange={e => setPassword(e.target.value)} />
+        {signup && <p className="hint">Username 3–20 akshar ka (a-z, 0-9, _). Password kam se kam 6 akshar ka.</p>}
+        <button disabled={busy}>{busy ? "Ruko…" : signup ? "Account banao" : "Login karo"}</button>
+        <div className="err">{err}</div>
+        <button type="button" className="link" onClick={() => { setMode(signup ? "login" : "signup"); setErr(""); }}>
+          {signup ? "Pehle se account hai? Login karo" : "Account nahi hai? Naya banao"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Conversation({ session, other, onBack, onAuthFail }) {
+  const [msgs, setMsgs] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [online, setOnline] = useState(false);
+  const [ver, setVer] = useState(0);
+  const [panel, setPanel] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [view, setView] = useState(null);
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+  const lastId = useRef(0);
+  const box = useRef(null);
+  const readKey = "gs_read_" + session.username;
+
+  function merge(list) {
+    if (!list.length) return;
+    setMsgs(m => {
+      const have = new Set(m.map(x => x.id));
+      const add = list.filter(x => !have.has(x.id));
+      return add.length ? [...m, ...add].sort((a, b) => a.id - b.id) : m;
+    });
+    const max = Math.max(...list.map(x => x.id));
+    const r = saved.get(readKey, {});
+    if (max > (r[other] || 0)) { r[other] = max; saved.set(readKey, r); }
+  }
+
+  useEffect(() => {
+    let stop = false, timer;
+    async function poll() {
+      try {
+        const d = await call("/messages", { with: other, after: lastId.current }, session.token);
+        if (stop) return;
+        if (d.messages.length) lastId.current = d.messages[d.messages.length - 1].id;
+        merge(d.messages);
+        setOnline(d.online);
+        setVer(d.photoVer || 0);
+        setLoaded(true);
+        setErr("");
+      } catch (e) {
+        if (e.status === 401) return onAuthFail();
+        if (!stop) setErr(e.message);
+      }
+      if (!stop) timer = setTimeout(poll, 1500);
+    }
+    poll();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [other]);
+
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [msgs]);
+
+  async function post(body) {
+    const d = await call("/send", { to: other, ...body }, session.token);
+    merge([d.message]);
+  }
+  async function send(e) {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    setText("");
+    try { await post({ text: t }); } catch (e) { setErr(e.message); setText(t); }
+  }
+  async function sendSticker(s) {
+    setPanel(false);
+    try { await post({ type: "sticker", text: s }); } catch (e) { setErr(e.message); }
+  }
+  async function sendImage(e) {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setSending(true); setErr("");
+    try {
+      const image = await resizeImage(file, 1280);
+      await post({ type: "image", image });
+    } catch (e) { setErr(e.message); }
+    setSending(false);
+  }
+
+  return (
+    <div className="app">
+      <header>
+        <button className="ghost back" onClick={onBack} aria-label="Wapas">←</button>
+        <Avatar name={other} ver={ver} token={session.token} />
+        <div className="grow"><Name u={other} /><div className="muted small">{online ? "Online" : "Offline"}</div></div>
+      </header>
+      <div className="msgs" ref={box}>
+        {loaded && !msgs.length && <p className="empty">{other} ko pehla message bhejo.</p>}
+        {msgs.map(m => (
+          <div key={m.id} className={"m" + (m.from === session.username ? " me" : "") + (m.type === "sticker" ? " stk" : m.type === "image" ? " img" : "")}>
+            {m.type === "image" ? <ChatImage id={m.img} token={session.token} onOpen={setView} />
+              : m.type === "sticker" ? <div className="sticker">{m.text}</div> : <div>{m.text}</div>}
+            <div className="t">{fmt(m.time)}</div>
+          </div>
+        ))}
+      </div>
+      {err && <div className="err pad">{err}</div>}
+      {sending && <div className="muted small pad">Photo bheji ja rahi hai…</div>}
+      {panel && <div className="stickers">{STICKERS.map(s => <button key={s} type="button" onClick={() => sendSticker(s)}>{s}</button>)}</div>}
+      {view && <div className="viewer" onClick={() => setView(null)}><img src={view} alt="Photo" /></div>}
+      <form className="send" onSubmit={send}>
+        <button type="button" className="icon" onClick={() => setPanel(p => !p)} aria-label="Sticker">😊</button>
+        <label className={"icon" + (sending ? " off" : "")} aria-label="Photo bhejo">📷
+          <input type="file" accept="image/*" hidden disabled={sending} onChange={sendImage} />
+        </label>
+        <input value={text} maxLength={1000} placeholder="Message likho…" onChange={e => setText(e.target.value)} />
+        <button>Bhejo</button>
+      </form>
+    </div>
   );
 }
