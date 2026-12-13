@@ -363,7 +363,14 @@ app.post("/api/story/create", auth, h(async (req, res) => {
     filter: String(b.filter || "").slice(0, 20), text: String(b.text || "").slice(0, 120),
     sticker: String(b.sticker || "").slice(0, 16),
     mention: cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20),
-    caption: String(b.caption || "").slice(0, 120), adj: cleanAdj(b.adj), music: cleanMusic(b.music), trim: cleanTrim(b.trim), draw, audience: b.audience === "close" ? "close" : "all", t: Date.now()
+    caption: String(b.caption || "").slice(0, 120), adj: cleanAdj(b.adj), music: cleanMusic(b.music), trim: cleanTrim(b.trim), draw, audience: b.audience === "close" ? "close" : "all",
+    template: String(b.template || "").slice(0, 30),
+    textStyle: String(b.textStyle || "classic").slice(0, 20),
+    location: String(b.location || "").slice(0, 80),
+    poll: (b.poll && typeof b.poll.q === "string" && b.poll.q.trim() && Array.isArray(b.poll.opts) && b.poll.opts.filter(Boolean).length >= 2)
+      ? { q: String(b.poll.q).trim().slice(0, 120), opts: b.poll.opts.map(x => String(x || "").trim().slice(0, 50)).filter(Boolean).slice(0, 4) }
+      : null,
+    t: Date.now()
   });
   const mn = cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20);
   if (mn && (await store.getUser(mn))) await notify(mn, req.user, "mention", { where: "story" });
@@ -394,6 +401,7 @@ async function reelView(r, me) {
   const ow = (await store.getUser(r.user)) || {};
   return { hideCounts: !!ow.hideCounts && r.user !== me, noShare: !!ow.noShare && r.user !== me, id: r._id, user: r.user, url: r.url, title: r.title, desc: r.desc, filter: r.filter, t: r.t,
     kind: r.kind || "video", adj: r.adj || "", music: r.music || null, trim: r.trim || null, text: r.text || "", sticker: r.sticker || "",
+    template: r.template || "", textStyle: r.textStyle || "classic", location: r.location || "", poll: r.poll || null,
     likes: rx.filter(x => x.v === 1).length, dislikes: rx.filter(x => x.v === -1).length,
     comments: cm.length, mine: mine ? mine.v : 0 };
 }
@@ -410,7 +418,14 @@ app.post("/api/reel/create", auth, h(async (req, res) => {
   if (kind === "video" && !title) return res.status(400).json({ error: "Title likho" });
   await store.put("reels", newId(), { user: req.user, url: b.url, title, desc: String(b.desc || "").slice(0, 500),
     filter: String(b.filter || "").slice(0, 20), duration: dur, kind, adj: cleanAdj(b.adj), music: cleanMusic(b.music), trim: cleanTrim(b.trim),
-    text: String(b.text || "").slice(0, 120), sticker: String(b.sticker || "").slice(0, 16), t: Date.now() });
+    text: String(b.text || "").slice(0, 120), sticker: String(b.sticker || "").slice(0, 16),
+    template: String(b.template || "").slice(0, 30),
+    textStyle: String(b.textStyle || "classic").slice(0, 20),
+    location: String(b.location || "").slice(0, 80),
+    poll: (b.poll && typeof b.poll.q === "string" && b.poll.q.trim() && Array.isArray(b.poll.opts) && b.poll.opts.filter(Boolean).length >= 2)
+      ? { q: String(b.poll.q).trim().slice(0, 120), opts: b.poll.opts.map(x => String(x || "").trim().slice(0, 50)).filter(Boolean).slice(0, 4) }
+      : null,
+    t: Date.now() });
   res.json({ ok: true });
 }));
 
@@ -579,20 +594,36 @@ const canSeeStory = async (viewer, author) => {
   return vf && (await store.find("follows", { from: author, to: viewer })).length > 0;
 };
 const cleanAdj = a => /^-?\d{1,3}(\.\d)?(,-?\d{1,3}(\.\d)?){3}$/.test(String(a || "")) ? String(a) : "";
-const cleanMusic = m => (m && typeof m.url === "string" && m.url.length < 400 && /^https:\/\/[a-z0-9.-]*jamendo\.com\//i.test(m.url))
+const cleanMusic = m => (m && typeof m.url === "string" && m.url.length < 120000 && (/^https:\/\//i.test(m.url) || /^data:audio\/[a-z0-9.+-]+;base64,/i.test(m.url)))
   ? { url: m.url, name: String(m.name || "").slice(0, 60), artist: String(m.artist || "").slice(0, 40) } : null;
 const cleanTrim = t => (Array.isArray(t) && t.length === 2 && t.every(n => typeof n === "number" && n >= 0 && n < 36000) && t[1] > t[0]) ? [t[0], t[1]] : null;
 
 // Music library: Jamendo (free, legal music). Set JAMENDO_ID in Render environment.
+const BUILTIN_TRACKS = [
+  { id: "bp-1", name: "Blue Vibes Beat", artist: "Blue Studio", mood: "chill pop beat", image: "" },
+  { id: "bp-2", name: "Midnight Lo-Fi", artist: "Blue Studio", mood: "lofi relax night", image: "" },
+  { id: "bp-3", name: "Energetic Reel Drop", artist: "Blue Beats", mood: "dance party hype", image: "" },
+  { id: "bp-4", name: "Desi Acoustic Groove", artist: "Blue Acoustic", mood: "hindi acoustic guitar", image: "" },
+  { id: "bp-5", name: "Golden Sunset Synth", artist: "Blue Wave", mood: "warm synth sunset", image: "" },
+  { id: "bp-6", name: "Motivational Rise", artist: "Blue Anthem", mood: "epic inspire workout", image: "" },
+  { id: "bp-7", name: "Rainy Cafe Piano", artist: "Blue Keys", mood: "piano calm sad", image: "" },
+  { id: "bp-8", name: "Street Bass Bounce", artist: "Blue Bass", mood: "hiphop bass trap", image: "" }
+];
 app.post("/api/music/search", auth, h(async (req, res) => {
+  const q = String(req.body.q || "").trim().slice(0, 50).toLowerCase();
   const id = process.env.JAMENDO_ID;
-  if (!id) return res.status(503).json({ error: "Music library abhi set nahi hui. Render mein JAMENDO_ID daalna baaki hai." });
-  const q = String(req.body.q || "").trim().slice(0, 50);
-  const url = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encodeURIComponent(id) + "&format=json&limit=30&imagesize=100&audioformat=mp32" +
-    (q ? "&search=" + encodeURIComponent(q) : "&order=popularity_week");
-  let d;
-  try { d = await (await fetch(url)).json(); } catch { return res.status(502).json({ error: "Music library se connect nahi ho paaya" }); }
-  res.json({ tracks: (d.results || []).filter(t => t.audio).map(t => ({ id: t.id, name: t.name, artist: t.artist_name, audio: t.audio, image: t.image })) });
+  let tracks = [];
+  if (id) {
+    const url = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encodeURIComponent(id) + "&format=json&limit=30&imagesize=100&audioformat=mp32" +
+      (q ? "&search=" + encodeURIComponent(q) : "&order=popularity_week");
+    try {
+      const d = await (await fetch(url)).json();
+      tracks = (d.results || []).filter(t => t.audio).map(t => ({ id: "jam-" + t.id, name: t.name, artist: t.artist_name, audio: t.audio, image: t.image || "" }));
+    } catch {}
+  }
+  const built = BUILTIN_TRACKS.filter(t => !q || t.name.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || t.mood.includes(q))
+    .map(t => ({ id: t.id, name: t.name, artist: t.artist, audio: "builtin://" + t.id, image: t.image }));
+  res.json({ tracks: [...tracks, ...built] });
 }));
 
 // ---------- Followers / Following lists ----------
