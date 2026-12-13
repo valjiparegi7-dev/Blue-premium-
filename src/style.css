@@ -416,3 +416,8 @@ header.brandtop .grow b{font-size:1.3rem}
 .aiform input:focus{outline:none}
 .aiform button{width:46px;height:46px;border-radius:50%;padding:0;display:grid;place-items:center;flex:none}
 .aiform button svg{width:22px;height:22px}
+
+/* v18 fixes */
+button.pstatbtn{background:none;color:var(--ink);display:flex;flex-direction:column;align-items:center;padding:4px 8px;border-radius:12px}
+.fmodal{max-width:420px;max-height:75vh;overflow-y:auto;gap:6px}
+.fmodal-top{display:flex;align-items:center;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid var(--line)}

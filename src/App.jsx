@@ -246,14 +246,16 @@ async function cloudUpload(file, kind) {
 }
 
 function StoryViewer({ groups, start, token, onClose }) {
-  const [gi, setGi] = useState(start);
+  const [gi, setGi] = useState(() => Math.max(0, Math.min(start || 0, (groups && groups.length ? groups.length - 1 : 0))));
   const [ii, setIi] = useState(0);
-  const g = groups[gi], it = g.items[ii];
+  const g = groups && groups[gi], it = g && g.items && g.items[ii];
   useEffect(() => {
+    if (!it) return;
     const s = saved.get("gs_seen", []);
     if (!s.includes(it.id)) saved.set("gs_seen", [...s, it.id].slice(-300));
     if (it.type === "image") { const t = setTimeout(next, 5000); return () => clearTimeout(t); }
-  }, [gi, ii]);
+  }, [gi, ii, it && it.id]);
+  if (!g || !it) return null;
   function next() {
     if (ii + 1 < g.items.length) setIi(ii + 1);
     else if (gi + 1 < groups.length) { setGi(gi + 1); setIi(0); }
@@ -415,8 +417,19 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   }
   useEffect(() => { if (tool === "music" && !mlist) searchMusic(""); }, [tool]);
 
-  function setStart(v) { v = Math.min(v, trim[1] - 0.5); const end = kind === "reel" ? Math.min(trim[1], v + 60) : trim[1]; setTrim([v, end]); if (vref.current) vref.current.currentTime = v; }
-  function setEnd(v) { v = Math.max(v, trim[0] + 0.5); const st = kind === "reel" ? Math.max(trim[0], v - 60) : trim[0]; setTrim([st, v]); }
+  function setStart(v) {
+    if (!trim) return;
+    const nv = Math.max(0, Math.min(v, trim[1] - 0.5));
+    const end = kind === "reel" ? Math.min(trim[1], nv + 60) : trim[1];
+    setTrim([nv, end]);
+    if (vref.current) vref.current.currentTime = nv;
+  }
+  function setEnd(v) {
+    if (!trim) return;
+    const nv = Math.max(trim[0] + 0.5, Math.min(v, vdur || v));
+    const st = kind === "reel" ? Math.max(trim[0], nv - 60) : trim[0];
+    setTrim([st, nv]);
+  }
 
   function next() {
     if (kind === "reel" && !(len > 0 && len <= 60.5)) return setErr("Reel 60 second se zyada nahi ho sakti. Trim se chhoti karo.");
@@ -465,7 +478,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
         <div className={"sfx" + (kind === "post" ? " post" : "")}>
           {isVideo
             ? <video ref={vref} src={src} style={st} autoPlay loop muted playsInline
-                onLoadedMetadata={e => { const d = e.target.duration; setVdur(d); setTrim([0, kind === "reel" ? Math.min(d, 60) : d]); }}
+                onLoadedMetadata={e => { const d = e.target.duration; if (!Number.isFinite(d) || d <= 0) return; setVdur(d); setTrim([0, kind === "reel" ? Math.min(d, 60) : d]); }}
                 onTimeUpdate={e => { if (trim && e.target.currentTime >= trim[1]) e.target.currentTime = trim[0]; }} />
             : <img src={src} style={st} alt="" />}
           {text && <div className="stext">{text}</div>}
@@ -601,11 +614,15 @@ function Create({ session, done, toSettings }) {
     if (mode === "post" && !f.type.startsWith("image")) return setErr("Post ke liye photo chuno");
     setErr(""); setSf({ file: f, isVideo: f.type.startsWith("video"), tool: want.current });
   }
-  function soon(n) { setErr(n + " jaldi aa raha hai ✨"); }
   function useTool(t) {
-    if (t.only && t.only !== mode) return setErr(t.lb + " sirf " + t.only + " mein chalta hai");
-    if (t.soon) return soon(t.lb);
-    choose(accGallery, null, t.key);
+    setErr("");
+    if (t.only && t.only !== mode) {
+      setMode(t.only);
+      setErr(t.lb + " ke liye " + t.only.toUpperCase() + " mode select kiya gaya hai — media chuno");
+      const nextAcc = t.only === "reel" ? "video/*" : t.only === "post" ? "image/*" : "image/*,video/*";
+      return choose(nextAcc, null, t.key || "text");
+    }
+    choose(accGallery, null, t.key || "text");
   }
   if (sf) return <StoryEditor file={sf.file} isVideo={sf.isVideo} kind={mode} token={session.token} me={session.username}
     initTool={sf.tool} initAud={mode === "story" ? aud : "all"} onClose={() => setSf(null)} onDone={() => { setSf(null); done(); }} />;
@@ -613,12 +630,12 @@ function Create({ session, done, toSettings }) {
   const Big = ({ cls, ic, lb, onClick }) => <button className={"cbig " + cls} onClick={onClick}><span>{ic}</span><b>{lb}</b></button>;
   const Small = t => <button key={t.lb} className="csmall" onClick={() => useTool(t)}>{t.isNew && <em>New</em>}<span>{t.ic}</span><b>{t.lb}</b></button>;
   const CREATE_TOOLS = [
-    { lb: "AI Edit", ic: "✨", soon: 1, isNew: 1 }, { lb: "Music", ic: "♫", key: "music" }, { lb: "Templates", ic: "▣", soon: 1 },
-    { lb: "Poll", ic: "▮▮", soon: 1 }, { lb: "Questions", ic: "?", soon: 1 }, { lb: "GIF", ic: "GIF", soon: 1 }, { lb: "Link", ic: "🔗", soon: 1 }
+    { lb: "AI Edit", ic: "✨", key: "fx", isNew: 1 }, { lb: "Music", ic: "♫", key: "music" }, { lb: "Templates", ic: "▣", key: "fx" },
+    { lb: "Poll", ic: "▮▮", key: "text" }, { lb: "Questions", ic: "?", key: "text" }, { lb: "GIF", ic: "GIF", key: "sticker" }, { lb: "Link", ic: "🔗", key: "text" }
   ];
   const MORE_TOOLS = [
     { lb: "Text", ic: "Aa", key: "text" }, { lb: "Stickers", ic: "☺", key: "sticker" }, { lb: "Mention", ic: "@", key: "mention", only: "story" },
-    { lb: "Location", ic: "⌖", soon: 1 }, { lb: "Draw", ic: "✎", key: "draw", only: "story" }, { lb: "Frame", ic: "▨", soon: 1 }, { lb: "Add yours", ic: "◎", soon: 1 }
+    { lb: "Location", ic: "⌖", key: "text" }, { lb: "Draw", ic: "✎", key: "draw", only: "story" }, { lb: "Frame", ic: "▨", key: "adjust" }, { lb: "Add yours", ic: "◎", key: "text" }
   ];
   const label = mode === "story" ? "Story" : mode === "reel" ? "Reel" : "Post";
   return (
@@ -930,7 +947,7 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }
     } else if (sub === "reels") {
       call("/reel/feed", {}, session.token).then(d => setVreels(d.reels)).catch(() => setVreels([]));
     }
-  }, [sub]);
+  }, [sub, session.token]);
   const totalUnread = chats.reduce((n, c) => n + (c.unread || 0), 0);
   return (
     <>
@@ -1066,6 +1083,8 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
   const [showStory, setShowStory] = useState(false);
   const [ptab, setPtab] = useState("reels");
   const [liked, setLiked] = useState(null);
+  const [followModal, setFollowModal] = useState(null);
+  const [followList, setFollowList] = useState([]);
 
   async function load() {
     try { const d = await call("/profile/get", { username: user }, session.token); setP(d); setBio(d.bio || ""); }
@@ -1125,8 +1144,16 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
             : <Avatar name={user} ver={p.photoVer} token={session.token} mid />}
           <div className="pstats">
             <div><b>{p.reels || 0}</b><span>posts</span></div>
-            <div><b>{p.followers}</b><span>followers</span></div>
-            <div><b>{p.following}</b><span>following</span></div>
+            <button type="button" className="ghost pstatbtn" onClick={async () => {
+              setErr("");
+              try { const d = await call("/follow/list", { username: user, type: "followers" }, session.token); setFollowList(d.users || []); setFollowModal("followers"); }
+              catch (e) { setErr(e.message); }
+            }}><b>{p.followers}</b><span>followers</span></button>
+            <button type="button" className="ghost pstatbtn" onClick={async () => {
+              setErr("");
+              try { const d = await call("/follow/list", { username: user, type: "following" }, session.token); setFollowList(d.users || []); setFollowModal("following"); }
+              catch (e) { setErr(e.message); }
+            }}><b>{p.following}</b><span>following</span></button>
           </div>
         </div>
         {showStory && story && <StoryViewer groups={[story]} start={0} token={session.token} onClose={() => setShowStory(false)} />}
@@ -1175,6 +1202,32 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
         <button className={ptab === "post" ? "on" : ""} onClick={() => setPtab("post")}>{IC.grid}<span>Post</span></button>
         {p.isMe && <button className={ptab === "liked" ? "on" : ""} onClick={() => setPtab("liked")}>{IC.heart}<span>Like Reels</span></button>}
       </div>
+      {followModal && (
+        <div className="viewer" onClick={() => setFollowModal(null)}>
+          <div className="card fmodal" onClick={e => e.stopPropagation()}>
+            <div className="fmodal-top">
+              <b>{followModal === "followers" ? "Followers" : "Following"}</b>
+              <button type="button" className="ghost" onClick={() => setFollowModal(null)}>✕</button>
+            </div>
+            {!followList.length ? <p className="empty small">Koi user nahi mila.</p> : followList.map(u => (
+              <div key={u.username} className="row">
+                <button type="button" className="rowmain" onClick={() => { setFollowModal(null); go({ type: "profile", user: u.username }); }}>
+                  <Avatar name={u.username} ver={u.photoVer} token={session.token} />
+                  <div className="grow"><Name u={u.username} /></div>
+                </button>
+                {!u.isMe && (
+                  <button type="button" className={"mini" + (u.iFollow ? " alt" : "")} onClick={async () => {
+                    const nextOn = !u.iFollow;
+                    await call("/follow", { user: u.username, on: nextOn }, session.token);
+                    setFollowList(list => list.map(x => x.username === u.username ? { ...x, iFollow: nextOn } : x));
+                    load();
+                  }}>{u.iFollow ? "Following" : "Follow"}</button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {shown && shown.length > 0 ? (
         <div className="tiles">
           {shown.map(z => (
@@ -1354,7 +1407,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
   );
   if (page === "about") return (
     <Page title="About">
-      <div className="item"><span>Blue Premium</span><b>v15</b></div>
+      <div className="item"><span>Blue Premium</span><b>v18</b></div>
     </Page>
   );
 
@@ -1459,6 +1512,15 @@ function Conversation({ session, other, onBack, onAuthFail, onCall }) {
     const r = saved.get(readKey, {});
     if (max > (r[other] || 0)) { r[other] = max; saved.set(readKey, r); }
   }
+
+  useEffect(() => {
+    lastId.current = 0;
+    setMsgs([]);
+    setLoaded(false);
+    setErr("");
+    setPanel(false);
+    setView(null);
+  }, [other]);
 
   useEffect(() => {
     let stop = false, timer;
