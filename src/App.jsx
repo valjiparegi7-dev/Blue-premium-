@@ -43,7 +43,7 @@ function loadPhoto(name, ver, token) {
   return photos[k];
 }
 
-function Avatar({ name, ver, token, big }) {
+function Avatar({ name, ver, token, big, mid }) {
   const [src, setSrc] = useState(null);
   useEffect(() => {
     if (!ver) { setSrc(null); return; }
@@ -51,7 +51,7 @@ function Avatar({ name, ver, token, big }) {
     loadPhoto(name, ver, token).then(p => { if (live) setSrc(p); });
     return () => { live = false; };
   }, [name, ver]);
-  const cls = "av" + (big ? " big" : "");
+  const cls = "av" + (big ? " big" : mid ? " mid" : "");
   return src ? <img className={cls} src={src} alt="" /> : <div className={cls}>{name[0].toUpperCase()}</div>;
 }
 
@@ -157,7 +157,7 @@ export default function App() {
   else if (tab === "create") page = <Create session={session} done={() => setTab("home")} />;
   else if (tab === "messages") page = <MessagesTab session={session} go={setView} onAuthFail={logout} />;
   else if (tab === "search") page = <SearchTab session={session} go={setView} />;
-  else page = <ProfileView key="me" session={session} user={session.username} go={setView} onAuthFail={logout} />;
+  else page = <ProfileView key="me" session={session} user={session.username} go={setView} onAuthFail={logout} toCreate={() => { setView(null); setTab("create"); }} />;
 
   return (
     <div className="app">
@@ -604,7 +604,7 @@ function SearchTab({ session, go }) {
   );
 }
 
-function ProfileView({ session, user, onBack, go, onAuthFail }) {
+function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState("");
   const [edit, setEdit] = useState(false);
@@ -618,7 +618,11 @@ function ProfileView({ session, user, onBack, go, onAuthFail }) {
     try { const d = await call("/profile/get", { username: user }, session.token); setP(d); setBio(d.bio || ""); }
     catch (e) { if (e.status === 401) return onAuthFail(); setErr(e.message); }
   }
-  useEffect(() => { load(); call("/reel/user", { username: user }, session.token).then(d => setReels(d.reels)).catch(() => {}); call("/story/user", { username: user }, session.token).then(d => setStory(d.group)).catch(() => {}); }, [user]);
+  useEffect(() => {
+    load();
+    call("/reel/user", { username: user }, session.token).then(d => setReels(d.reels)).catch(() => {});
+    call("/story/user", { username: user }, session.token).then(d => setStory(d.group)).catch(() => {});
+  }, [user]);
   async function act(path, body) {
     setErr("");
     try { await call(path, body, session.token); await load(); } catch (e) { setErr(e.message); }
@@ -642,53 +646,67 @@ function ProfileView({ session, user, onBack, go, onAuthFail }) {
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => setErr("Copy ho gaya")).catch(() => {});
   }
 
-  if (!p) return <><TopBar title={"@" + user} onBack={onBack} /><p className="empty">{err || "…"}</p></>;
-  if (p.blockedMe) return <><TopBar title={"@" + user} onBack={onBack} /><p className="empty">Ye profile available nahi hai.</p></>;
+  const head = (
+    <header className="top phdr">
+      {onBack ? <button className="ghost back" onClick={onBack} aria-label="Wapas">←</button>
+        : <button className="ghost" onClick={toCreate} aria-label="Create">{ICONS.create}</button>}
+      <b className="grow ptitle"><Name u={user} /></b>
+      {p && p.isMe && <button className="ghost menu" onClick={() => go({ type: "settings" })} aria-label="Menu">☰</button>}
+    </header>
+  );
+  if (!p) return <>{head}<p className="empty">{err || "…"}</p></>;
+  if (p.blockedMe) return <>{head}<p className="empty">Ye profile available nahi hai.</p></>;
 
   return (
     <>
-      <TopBar title={"@" + user} onBack={onBack}
-        right={p.isMe && <button className="ghost gear" onClick={() => go({ type: "settings" })} aria-label={x("settings")}>{ICONS.gear}</button>} />
-      <div className="prof">
-        {story ? (
-          <button className="ring bigring" onClick={() => setShowStory(true)} aria-label="Story dekho"><Avatar name={user} ver={p.photoVer} token={session.token} big /></button>
-        ) : <Avatar name={user} ver={p.photoVer} token={session.token} big />}
-        {showStory && story && <StoryViewer groups={[story]} start={0} token={session.token} onClose={() => setShowStory(false)} />}
-        <h2><Name u={user} /></h2>
-        <div className="stats">
-          <div><b>{p.followers}</b><span>{x("followers")}</span></div>
-          <div><b>{p.following}</b><span>{x("following")}</span></div>
-          <div><b>{p.reels || 0}</b><span>{x("reels")}</span></div>
+      {head}
+      <div className="ph">
+        <div className="phtop">
+          {story
+            ? <button className="ring bigring" onClick={() => setShowStory(true)} aria-label="Story dekho"><Avatar name={user} ver={p.photoVer} token={session.token} mid /></button>
+            : <Avatar name={user} ver={p.photoVer} token={session.token} mid />}
+          <div className="pstats">
+            <div><b>{p.reels || 0}</b><span>reels</span></div>
+            <div><b>{p.followers}</b><span>followers</span></div>
+            <div><b>{p.following}</b><span>following</span></div>
+          </div>
         </div>
-        {p.locked && <p className="bio">🔒 Ye account private hai. Reels dekhne ke liye follow karo.</p>}
-        {edit ? (
-          <>
-            <textarea value={bio} maxLength={150} rows={3} placeholder="Apne baare mein likho…" onChange={e => setBio(e.target.value)} />
-            <button className="mini" onClick={async () => { await act("/profile/bio", { bio }); setEdit(false); }}>{x("save")}</button>
-          </>
-        ) : <p className="bio">{p.bio || (p.isMe ? "Abhi koi bio nahi hai." : "")}</p>}
-        <div className="acts">
-          {p.isMe ? (
-            <>
-              <button className="mini alt" onClick={() => setEdit(e => !e)}>{x("editbio")}</button>
-              <label className={"mini alt" + (busy ? " off" : "")}>{x("changephoto")}
+        {showStory && story && <StoryViewer groups={[story]} start={0} token={session.token} onClose={() => setShowStory(false)} />}
+        <div className="pname"><Name u={user} /></div>
+        {p.bio && <p className="pbio">{p.bio}</p>}
+        {p.locked && <p className="pbio muted">🔒 Ye account private hai. Reels dekhne ke liye follow karo.</p>}
+        {edit && (
+          <div className="editbox">
+            <textarea value={bio} maxLength={150} rows={3} placeholder="Bio likho…" onChange={e => setBio(e.target.value)} />
+            <div className="acts">
+              <label className={"mini alt" + (busy ? " off" : "")}>Photo badlo
                 <input type="file" accept="image/*" hidden disabled={busy} onChange={pick} />
               </label>
+              <button className="mini" onClick={async () => { await act("/profile/bio", { bio }); setEdit(false); }}>Save</button>
+            </div>
+          </div>
+        )}
+        <div className="pbtns">
+          {p.isMe ? (
+            <>
+              <button onClick={() => setEdit(e => !e)}>Edit profile</button>
+              <button onClick={share}>Share profile</button>
             </>
           ) : p.iBlocked ? (
-            <button className="mini alt" onClick={() => act("/block", { user, on: false })}>{x("unblock")}</button>
+            <button onClick={() => act("/block", { user, on: false })}>Unblock</button>
           ) : (
             <>
-              <button className={"mini" + (p.iFollow ? " alt" : "")} onClick={() => act("/follow", { user, on: !p.iFollow })}>{p.iFollow ? x("following") : x("follow")}</button>
-              <button className="mini alt" onClick={() => go({ type: "chat", user })}>{x("message")}</button>
+              <button className={p.iFollow ? "" : "blue"} onClick={() => act("/follow", { user, on: !p.iFollow })}>{p.iFollow ? "Following" : "Follow"}</button>
+              <button onClick={() => go({ type: "chat", user })}>Message</button>
+              <button onClick={share}>Share</button>
             </>
           )}
-          <button className="mini alt" onClick={share}>{x("share")}</button>
         </div>
-        {!p.isMe && !p.iBlocked && <button className="link danger" onClick={() => act("/block", { user, on: true })}>{x("block")}</button>}
+        {!p.isMe && !p.iBlocked && <button className="link danger" onClick={() => act("/block", { user, on: true })}>Block karo</button>}
         <div className="err">{err}</div>
       </div>
-      {reels.length > 0 && (
+      <div className="ptabs"><span className="on">▦</span></div>
+      {reels.length > 0 ? (
         <div className="tiles">
           {reels.map(z => (
             <button key={z.id} className="tile" onClick={() => go({ type: "reel", id: z.id })}>
@@ -696,96 +714,155 @@ function ProfileView({ session, user, onBack, go, onAuthFail }) {
             </button>
           ))}
         </div>
-      )}
+      ) : <p className="empty small">{p.locked ? "" : "Abhi koi reel nahi hai."}</p>}
     </>
   );
 }
 
+const LANGNAME = { en: "English", hi: "हिन्दी", gu: "ગુજરાતી" };
+
 function Settings({ session, onBack, onLogout, onLang }) {
+  const [page, setPage] = useState(null);
   const [s, setS] = useState({ private: false, hideOnline: false, dmOnly: false });
   const [me, setMe] = useState(null);
-  const [blocked, setBlocked] = useState(null);
-  const [pw, setPw] = useState(false);
   const [cf, setCf] = useState(null);
+  const [blocked, setBlocked] = useState(null);
   const [oldP, setOldP] = useState("");
   const [newP, setNewP] = useState("");
   const [msg, setMsg] = useState("");
   const tk = session.token;
+  const loadBlocked = () => call("/blocks", {}, tk).then(d => setBlocked(d.users)).catch(() => {});
   useEffect(() => {
     call("/settings/get", {}, tk).then(setS).catch(() => {});
     call("/me", {}, tk).then(setMe).catch(() => {});
+    call("/close/list", {}, tk).then(d => setCf(d.users)).catch(() => {});
+    loadBlocked();
   }, []);
-  async function flip(k) {
+  function flip(k) {
     const v = !s[k];
     setS({ ...s, [k]: v });
     call("/settings/set", { [k]: v }, tk).catch(() => setS(s));
   }
-  const loadBlocked = () => call("/blocks", {}, tk).then(d => setBlocked(d.users)).catch(() => {});
   async function changePw(e) {
     e.preventDefault(); setMsg("");
-    try { await call("/password", { old: oldP, new: newP }, tk); setMsg("Password badal gaya ✓"); setOldP(""); setNewP(""); setPw(false); }
+    try { await call("/password", { old: oldP, new: newP }, tk); setMsg("Password badal gaya ✓"); setOldP(""); setNewP(""); }
     catch (e) { setMsg(e.message); }
   }
-  const Sw = ({ k }) => <button className={"sw" + (s[k] ? " on" : "")} role="switch" aria-checked={s[k]} onClick={() => flip(k)}><i /></button>;
+  const Row = ({ icon, label, value, to }) => (
+    <button className="srow" onClick={() => setPage(to)}><i>{icon}</i><span>{label}</span><em>{value}</em><b>›</b></button>
+  );
+  const Sw = ({ on, k }) => <button className={"sw" + (on ? " on" : "")} role="switch" aria-checked={on} onClick={() => flip(k)}><i /></button>;
+  const Page = ({ title, children }) => (
+    <><TopBar title={title} onBack={() => setPage(null)} /><div className="sets">{children}</div></>
+  );
+
+  if (page === "account") return (
+    <Page title="Account">
+      <div className="item"><span>Username</span><b>@{session.username}</b></div>
+      <div className="item"><span>Mobile number</span><b>{me ? me.mobile : "…"}</b></div>
+      <h3>Password badlo</h3>
+      <form className="subform" onSubmit={changePw}>
+        <input type="password" placeholder="Purana password" value={oldP} onChange={e => setOldP(e.target.value)} />
+        <input type="password" placeholder="Naya password (6+ akshar)" value={newP} onChange={e => setNewP(e.target.value)} />
+        <button className="mini">Save</button>
+      </form>
+      {msg && <p className="muted small">{msg}</p>}
+    </Page>
+  );
+  if (page === "privacy") return (
+    <Page title="Account privacy">
+      <div className="item"><div><span>Private account</span><small>Sirf aapke followers aapki reels dekh sakte hain. Naye log pehle follow karenge.</small></div><Sw on={s.private} k="private" /></div>
+    </Page>
+  );
+  if (page === "close") return (
+    <Page title="Close friends">
+      <p className="muted small">Close friends ke liye lagayi story sirf inhe dikhti hai. Yahan wahi log hain jinhe aap aur jo aapko follow karte hain.</p>
+      {cf && !cf.length && <p className="muted small">Abhi koi nahi hai.</p>}
+      {(cf || []).map(f => (
+        <div key={f.username} className="row">
+          <Avatar name={f.username} ver={f.photoVer} token={tk} />
+          <div className="grow"><Name u={f.username} /></div>
+          <button className={"mini" + (f.close ? "" : " alt")} onClick={async () => {
+            await call("/close/set", { user: f.username, on: !f.close }, tk).catch(() => {});
+            setCf(l => l.map(z => z.username === f.username ? { ...z, close: !f.close } : z));
+          }}>{f.close ? "★ Added" : "Add"}</button>
+        </div>
+      ))}
+    </Page>
+  );
+  if (page === "blocked") return (
+    <Page title="Blocked">
+      {blocked && !blocked.length && <p className="muted small">Koi blocked account nahi hai.</p>}
+      {(blocked || []).map(b => (
+        <div key={b.username} className="row">
+          <Avatar name={b.username} ver={b.photoVer} token={tk} />
+          <div className="grow"><Name u={b.username} /></div>
+          <button className="mini alt" onClick={async () => { await call("/block", { user: b.username, on: false }, tk).catch(() => {}); loadBlocked(); }}>Unblock</button>
+        </div>
+      ))}
+    </Page>
+  );
+  if (page === "messages") return (
+    <Page title="Messages">
+      <div className="item"><div><span>Sirf follow kiye logon se message</span><small>Aap jinhe follow karte ho, sirf wahi aapko message bhej payenge.</small></div><Sw on={s.dmOnly} k="dmOnly" /></div>
+    </Page>
+  );
+  if (page === "activity") return (
+    <Page title="Activity status">
+      <div className="item"><div><span>Online status dikhao</span><small>Band karne par doosre nahi dekh paayenge ki aap online ho.</small></div><Sw on={!s.hideOnline} k="hideOnline" /></div>
+    </Page>
+  );
+  if (page === "language") return (
+    <Page title="Language and translations">
+      {Object.entries(LANGNAME).map(([k, n]) => (
+        <button key={k} className="item btn" onClick={() => onLang(k)}><span>{n}</span><b>{lang === k ? "✓" : ""}</b></button>
+      ))}
+    </Page>
+  );
+  if (page === "perms") return (
+    <Page title="Device permissions">
+      <p className="muted">Photo, video aur camera chalane ke liye phone ki Settings → Apps → Blue Premium → Permissions mein Photos/Videos aur Camera ko Allow karo.</p>
+    </Page>
+  );
+  if (page === "help") return (
+    <Page title="Help">
+      <p className="muted">Story lagane ke liye + dabao → Camera/Gallery chuno → Text, Stickers, Effects, Mention ya Draw lagao → ➜ dabao.</p>
+      <p className="muted">Reel 60 second tak ki ho sakti hai. Kisi ko block karne ke liye uski profile kholo.</p>
+    </Page>
+  );
+  if (page === "privacy2") return (
+    <Page title="Privacy Center">
+      <p className="muted">Aapka password encrypted rakha jaata hai. Mobile number doosre users ko nahi dikhta. Story 24 ghante baad hat jaati hai.</p>
+    </Page>
+  );
+  if (page === "about") return (
+    <Page title="About">
+      <div className="item"><span>Blue Premium</span><b>v10</b></div>
+    </Page>
+  );
+
   return (
     <>
-      <TopBar title={x("settings")} onBack={onBack} />
-      <div className="sets">
-        <h3>Account</h3>
-        <div className="item"><span>Username</span><b>@{session.username}</b></div>
-        <div className="item"><span>Mobile number</span><b>{me ? me.mobile : "…"}</b></div>
-        <button className="item btn" onClick={() => setPw(p => !p)}><span>Password badlo</span><b>›</b></button>
-        {pw && (
-          <form className="subform" onSubmit={changePw}>
-            <input type="password" placeholder="Purana password" value={oldP} onChange={e => setOldP(e.target.value)} />
-            <input type="password" placeholder="Naya password (6+ akshar)" value={newP} onChange={e => setNewP(e.target.value)} />
-            <button className="mini">Save</button>
-          </form>
-        )}
-        {msg && <p className="muted small">{msg}</p>}
-
-        <h3>Privacy</h3>
-        <div className="item"><div><span>Private account</span><small>Sirf followers aapki reels dekh sakte hain</small></div><Sw k="private" /></div>
-        <div className="item"><div><span>Online status chhupao</span><small>Doosre nahi dekh paayenge ki aap online ho</small></div><Sw k="hideOnline" /></div>
-        <div className="item"><div><span>Sirf follow kiye logon se message</span><small>Baaki log aapko message nahi bhej payenge</small></div><Sw k="dmOnly" /></div>
-        <button className="item btn" onClick={() => blocked ? setBlocked(null) : loadBlocked()}><span>{x("blocked")}</span><b>{blocked ? "⌃" : "›"}</b></button>
-        {blocked && !blocked.length && <p className="muted small">Koi blocked account nahi hai.</p>}
-        {(blocked || []).map(b => (
-          <div key={b.username} className="row">
-            <Avatar name={b.username} ver={b.photoVer} token={tk} />
-            <div className="grow"><Name u={b.username} /></div>
-            <button className="mini alt" onClick={async () => { await call("/block", { user: b.username, on: false }, tk).catch(() => {}); loadBlocked(); }}>{x("unblock")}</button>
-          </div>
-        ))}
-
-        <h3>Stories</h3>
-        <button className="item btn" onClick={() => cf ? setCf(null) : call("/close/list", {}, tk).then(d => setCf(d.users)).catch(() => {})}>
-          <span>Close friends</span><b>{cf ? "⌃" : "›"}</b>
-        </button>
-        {cf && !cf.length && <p className="muted small">Jab koi aapko follow karega aur aap use, tab yahan dikhega.</p>}
-        {(cf || []).map(f => (
-          <div key={f.username} className="row">
-            <Avatar name={f.username} ver={f.photoVer} token={tk} />
-            <div className="grow"><Name u={f.username} /></div>
-            <button className={"mini" + (f.close ? "" : " alt")} onClick={async () => {
-              await call("/close/set", { user: f.username, on: !f.close }, tk).catch(() => {});
-              setCf(l => l.map(z => z.username === f.username ? { ...z, close: !f.close } : z));
-            }}>{f.close ? "★ Added" : "Add"}</button>
-          </div>
-        ))}
-
-        <h3>{x("language")}</h3>
-        <div className="acts">
-          {[["en", "English"], ["hi", "हिन्दी"], ["gu", "ગુજરાતી"]].map(([k, n]) => (
-            <button key={k} className={"mini" + (lang === k ? "" : " alt")} onClick={() => onLang(k)}>{n}</button>
-          ))}
-        </div>
-
-        <h3>Help</h3>
-        <div className="item"><span>Blue Premium</span><b>v9</b></div>
-        <p className="muted small">Story 24 ghante baad hat jaati hai. Reel 60 second tak ki ho sakti hai.</p>
-
-        <button className="mini alt wide danger" onClick={onLogout}>{x("logout")}</button>
+      <TopBar title="Settings and activity" onBack={onBack} />
+      <div className="sets2">
+        <h4>Your account</h4>
+        <Row icon="👤" label="Account" to="account" />
+        <h4>Who can see your content</h4>
+        <Row icon="🔒" label="Account privacy" value={s.private ? "Private" : "Public"} to="privacy" />
+        <Row icon="⭐" label="Close friends" value={cf ? cf.filter(z => z.close).length : ""} to="close" />
+        <Row icon="🚫" label="Blocked" value={blocked ? blocked.length : ""} to="blocked" />
+        <h4>How others can interact with you</h4>
+        <Row icon="✉️" label="Messages" value={s.dmOnly ? "Followed only" : "Everyone"} to="messages" />
+        <Row icon="🟢" label="Activity status" value={s.hideOnline ? "Off" : "On"} to="activity" />
+        <h4>Your app and media</h4>
+        <Row icon="🌐" label="Language and translations" value={LANGNAME[lang]} to="language" />
+        <Row icon="📱" label="Device permissions" to="perms" />
+        <h4>More info and support</h4>
+        <Row icon="🛟" label="Help" to="help" />
+        <Row icon="🛡" label="Privacy Center" to="privacy2" />
+        <Row icon="ℹ️" label="About" to="about" />
+        <h4>Login</h4>
+        <button className="srow danger" onClick={onLogout}>Log out</button>
       </div>
     </>
   );
