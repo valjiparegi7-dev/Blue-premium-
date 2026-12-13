@@ -617,8 +617,8 @@ Blue Premium app ki jaankari: + dabakar Story / Reel / Post banate hain. Story 2
 Agar kuch pata na ho ya app mein wo feature na ho to saaf bolo, andaaza mat lagao. Medical, legal ya paise ke sawal mein sirf general jaankari do aur expert se milne ko kaho. Gair-kanooni ya nuksaandeh cheezon mein madad mat karo.`;
 const aiHits = new Map();
 app.post("/api/ai", auth, h(async (req, res) => {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return res.status(503).json({ error: "AI abhi setup nahi hua hai (server par ANTHROPIC_API_KEY chahiye)" });
+  const gKey = process.env.GEMINI_API_KEY, key = process.env.ANTHROPIC_API_KEY;
+  if (!gKey && !key) return res.status(503).json({ error: "AI abhi setup nahi hua hai (server par GEMINI_API_KEY chahiye)" });
   const now = Date.now(), hits = (aiHits.get(req.user) || []).filter(t => now - t < 60000);
   if (hits.length >= 15) return res.status(429).json({ error: "Thoda ruko, ek minute mein bahut sawal ho gaye" });
   hits.push(now); aiHits.set(req.user, hits);
@@ -630,17 +630,36 @@ app.post("/api/ai", auth, h(async (req, res) => {
   if (!merged.length || merged[merged.length - 1].role !== "user") return res.status(400).json({ error: "Sawal likho" });
   let r;
   try {
-    r = await fetch((process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com") + "/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: process.env.AI_MODEL || "claude-haiku-5-5", max_tokens: 800, system: AI_SYSTEM, messages: merged }),
-      signal: AbortSignal.timeout(40000)
-    });
+    if (gKey) {
+      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      r = await fetch((process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com") + "/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": gKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: AI_SYSTEM }] },
+          contents: merged.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+          generationConfig: { maxOutputTokens: 800 }
+        }),
+        signal: AbortSignal.timeout(40000)
+      });
+    } else {
+      r = await fetch((process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com") + "/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: process.env.AI_MODEL || "claude-haiku-5-5", max_tokens: 800, system: AI_SYSTEM, messages: merged }),
+        signal: AbortSignal.timeout(40000)
+      });
+    }
   } catch { return res.status(504).json({ error: "AI se jawab nahi mila, dobara try karo" }); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { console.error("AI error", r.status, d && d.error); return res.status(502).json({ error: "AI abhi jawab nahi de paaya, thodi der baad try karo" }); }
-  const reply = (d.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").trim();
-  res.json({ reply: reply || "Maaf kijiye, jawab nahi bana. Dobara poochho." });
+  if (!r.ok) {
+    console.error("AI error", r.status, JSON.stringify(d && d.error));
+    return res.status(r.status === 429 ? 429 : 502).json({ error: r.status === 429 ? "AI ki free limit poori ho gayi, thodi der baad try karo" : "AI abhi jawab nahi de paaya, thodi der baad try karo" });
+  }
+  const text = gKey
+    ? ((d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || []).map(x => x.text || "").join("\n")
+    : (d.content || []).filter(b => b.type === "text").map(b => b.text).join("\n");
+  res.json({ reply: text.trim() || "Maaf kijiye, jawab nahi bana. Dobara poochho." });
 }));
 
 // ---------- Voice / video calls (WebRTC signaling, memory mein) ----------
