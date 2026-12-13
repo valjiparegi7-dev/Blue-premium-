@@ -106,7 +106,7 @@ function resizePhoto(file) {
 }
 
 const L = {
-  en: { home: "Home", create: "Create", messages: "Messages", search: "Search", profile: "Profile", settings: "Settings", language: "Language", blocked: "Blocked accounts", logout: "Logout", follow: "Follow", following: "Following", message: "Message", block: "Block", unblock: "Unblock", share: "Share profile", followers: "Followers", reels: "Reels", editbio: "Edit bio", changephoto: "Change photo", save: "Save", friends: "Friends" },
+  en: { home: "Home", create: "Create", messages: "Messages", search: "Search", profile: "Profile", settings: "Settings", ai: "AI Assistant", language: "Language", blocked: "Blocked accounts", logout: "Logout", follow: "Follow", following: "Following", message: "Message", block: "Block", unblock: "Unblock", share: "Share profile", followers: "Followers", reels: "Reels", editbio: "Edit bio", changephoto: "Change photo", save: "Save", friends: "Friends" },
   hi: { home: "होम", create: "बनाएँ", messages: "संदेश", search: "खोज", profile: "प्रोफ़ाइल", settings: "सेटिंग्स", language: "भाषा", blocked: "ब्लॉक किए गए", logout: "लॉगआउट", follow: "फ़ॉलो करें", following: "फ़ॉलोइंग", message: "संदेश भेजें", block: "ब्लॉक करें", unblock: "अनब्लॉक करें", share: "प्रोफ़ाइल शेयर करें", followers: "फ़ॉलोअर्स", reels: "रील्स", editbio: "बायो बदलें", changephoto: "फ़ोटो बदलें", save: "सेव", friends: "दोस्त" },
   gu: { home: "ઘર", create: "બનાવો", messages: "સંદેશા", search: "શોધ", profile: "પ્રોફાઇલ", settings: "સેટિંગ્સ", language: "ભાષા", blocked: "બ્લોક કરેલા", logout: "લૉગઆઉટ", follow: "ફોલો કરો", following: "ફોલોઇંગ", message: "સંદેશ", block: "બ્લોક કરો", unblock: "અનબ્લોક કરો", share: "પ્રોફાઇલ શેર કરો", followers: "ફોલોઅર્સ", reels: "રીલ્સ", editbio: "બાયો બદલો", changephoto: "ફોટો બદલો", save: "સેવ", friends: "મિત્રો" }
 };
@@ -120,6 +120,7 @@ const ICONS = {
   messages: svg(<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z" />),
   search: svg(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>),
   profile: svg(<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>),
+  ai: svg(<><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></>),
   gear: svg(<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></>)
 };
 const isVerified = u => u === "bluepremium";
@@ -146,6 +147,14 @@ const IC = {
   bars: svg(<path d="M5 20V12M12 20V5M19 20v-5" />),
   people: svg(<><circle cx="9" cy="8" r="3.5" /><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2.2.6 4 2.2 4 5.2" /></>),
   heartOutline: svg(<path d="M12 21s-8-5.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 11-8 11z" />),
+  sparkle: svg(<><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></>),
+  phone: svg(<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />),
+  video: svg(<><rect x="2" y="6" width="13" height="12" rx="3" /><path d="M15 10l6-3v10l-6-3z" /></>),
+  mic: svg(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>),
+  micoff: svg(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18" /></>),
+  camoff: svg(<><rect x="2" y="6" width="13" height="12" rx="3" /><path d="M15 10l6-3v10l-6-3zM3 3l18 18" /></>),
+  hang: svg(<path d="M3 15c5-5 13-5 18 0l-2 3-4-1.5V14c-2-.7-4-.7-6 0v2.5L5 18z" fill="currentColor" />),
+  send: svg(<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" />),
   exit: svg(<><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4" /><path d="M16 8l4 4-4 4M20 12H9" /></>)
 };
 const TopBar = ({ title, onBack, right, cls }) => (
@@ -172,6 +181,7 @@ export default function App() {
     return () => { stop = true; clearTimeout(t); };
   }, [session]);
 
+  const calls = useCall(session);
   function login(s) { saved.set("gs_session", s); setSession(s); }
   function logout() {
     if (session) call("/logout", {}, session.token).catch(() => {});
@@ -183,25 +193,26 @@ export default function App() {
   if (!session) return <Auth onLogin={login} />;
   const back = () => setView(null);
   if (view && view.type === "chat")
-    return <Conversation session={session} other={view.user} onBack={back} onAuthFail={logout} />;
+    return <><Conversation session={session} other={view.user} onBack={back} onAuthFail={logout} onCall={v => calls.start(view.user, v)} /><CallOverlay c={calls} token={session.token} /></>;
 
   let page;
   if (view && view.type === "profile") page = <ProfileView key={view.user} session={session} user={view.user} onBack={back} go={setView} onAuthFail={logout} />;
   else if (view && view.type === "reel") page = <ReelPage session={session} id={view.id} onBack={back} go={setView} />;
   else if (view && view.type === "settings") page = <Settings session={session} onBack={back} onLogout={logout} onLang={changeLang} />;
-  else if (tab === "home") page = <Home session={session} go={setView} toCreate={() => { setView(null); setTab("create"); }} />;
+  else if (tab === "home") page = <MessagesTab session={session} go={setView} onAuthFail={logout} nc={nc} onRead={() => setNc(0)} toSearch={() => { setView(null); setTab("search"); }} toCreate={() => { setView(null); setTab("create"); }} />;
+  else if (tab === "ai") page = <AIChat session={session} />;
   else if (tab === "create") page = <Create session={session} done={() => setTab("home")} toSettings={() => setView({ type: "settings" })} />;
-  else if (tab === "messages") page = <MessagesTab session={session} go={setView} onAuthFail={logout} nc={nc} onRead={() => setNc(0)} toSearch={() => { setView(null); setTab("search"); }} />;
   else if (tab === "search") page = <SearchTab session={session} go={setView} />;
   else page = <ProfileView key="me" session={session} user={session.username} go={setView} onAuthFail={logout} toCreate={() => { setView(null); setTab("create"); }} />;
 
   return (
     <div className="app">
-      <div className="page">{page}</div>
+      <div className={"page" + (tab === "ai" && !view ? " aipage" : "")}>{page}</div>
+      <CallOverlay c={calls} token={session.token} />
       <nav className="nav">
-        {["home", "create", "messages", "search", "profile"].map(k => (
+        {["home", "create", "ai", "search", "profile"].map(k => (
           <button key={k} className={(tab === k && !view ? "on " : "") + (k === "create" ? "plus" : "")}
-            aria-label={x(k)} onClick={() => { setView(null); setTab(k); }}>{ICONS[k]}{k === "messages" && nc > 0 && <u className="badge">{nc > 9 ? "9+" : nc}</u>}</button>
+            aria-label={x(k)} onClick={() => { setView(null); setTab(k); }}>{ICONS[k]}</button>
         ))}
       </nav>
     </div>
@@ -232,51 +243,6 @@ async function cloudUpload(file, kind) {
   const d = await res.json().catch(() => ({}));
   if (!res.ok || !d.secure_url) throw new Error((d.error && d.error.message) || "Upload nahi hua");
   return d.secure_url;
-}
-
-function Home({ session, go, toCreate }) {
-  const [groups, setGroups] = useState([]);
-  const [reels, setReels] = useState(null);
-  const [open, setOpen] = useState(null);
-  const [seenTick, setSeenTick] = useState(0);
-  const seen = saved.get("gs_seen", []);
-  const [ferr, setFerr] = useState("");
-  const load = () => {
-    call("/story/feed", {}, session.token).then(d => setGroups(d.groups)).catch(() => {});
-    call("/reel/feed", {}, session.token).then(d => { setReels(d.reels); setFerr(""); }).catch(e => { setFerr(e.message); setReels(l => l || []); });
-  };
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 30000);
-    const vis = () => { if (!document.hidden) load(); };
-    document.addEventListener("visibilitychange", vis);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
-  }, []);
-  const upd = r => setReels(l => l.map(z => z.id === r.id ? { ...z, ...r } : z));
-  return (
-    <>
-      <TopBar title="Blue Premium" right={<button className="ghost" onClick={load} aria-label="Refresh">⟳</button>} />
-      <div className="stories">
-        <button className="story" onClick={toCreate}>
-          <span className="ring add"><Avatar name={session.username} ver={0} token={session.token} /></span><small>+ Story</small>
-        </button>
-        {groups.map((g, k) => (
-          <button key={g.username} className="story" onClick={() => setOpen(k)}>
-            <span className={"ring" + (g.items.every(i => seen.includes(i.id)) ? " seen" : "")}>
-              <Avatar name={g.username} ver={g.photoVer} token={session.token} />
-            </span>
-            <small>{g.username === session.username ? "Aapki story" : g.username}</small>
-          </button>
-        ))}
-      </div>
-      {open !== null && <StoryViewer groups={groups} start={open} token={session.token} onClose={() => { setOpen(null); setSeenTick(seenTick + 1); }} />}
-      {ferr && <p className="empty">{ferr} <button className="link" onClick={load}>Dobara try karo</button></p>}
-      {reels && !reels.length && !ferr && <p className="empty">Abhi koi post ya reel nahi hai. + dabakar pehli banao.</p>}
-      {(reels || []).map(r => (
-        <ReelCard key={r.id} r={r} session={session} go={go} onUpdate={upd} onDelete={id => setReels(l => l.filter(z => z.id !== id))} />
-      ))}
-    </>
-  );
 }
 
 function StoryViewer({ groups, start, token, onClose }) {
@@ -691,13 +657,249 @@ function Create({ session, done, toSettings }) {
   );
 }
 
+// ---------- Voice / video calls (WebRTC) ----------
+const WHY = { noanswer: "Koi jawab nahi mila", declined: "Call decline ho gayi", cancelled: "Missed call", hangup: "Call khatam" };
+
+function Stream({ stream, muted, cls, video }) {
+  const r = useRef(null);
+  useEffect(() => { if (r.current) { r.current.srcObject = stream || null; if (stream) r.current.play().catch(() => {}); } }, [stream]);
+  return video ? <video ref={r} className={cls} autoPlay playsInline muted={muted} /> : <audio ref={r} autoPlay />;
+}
+
+function useCall(session) {
+  const [st, setSt] = useState(null);
+  const [streams, setStreams] = useState({ local: null, remote: null });
+  const R = useRef({ id: null, pc: null, local: null, inc: null, seq: 0, pend: [], answered: false, remoteSet: false, busy: false, accepting: false, startAt: 0, timer: null });
+  const token = session && session.token;
+
+  function cleanup(note) {
+    const r = R.current;
+    if (r.pc) { try { r.pc.close(); } catch {} }
+    if (r.local) r.local.getTracks().forEach(t => t.stop());
+    Object.assign(r, { id: null, pc: null, local: null, inc: null, seq: 0, pend: [], remoteSet: false, busy: false, accepting: false, startAt: 0 });
+    setStreams({ local: null, remote: null });
+    if (note) {
+      setSt(s => ({ ...(s || {}), phase: "ended", note }));
+      setTimeout(() => setSt(s => (s && s.phase === "ended" ? null : s)), 2200);
+    } else setSt(null);
+  }
+  function hangup(note) {
+    const r = R.current, id = r.id || (r.inc && r.inc.id);
+    if (id) call("/call/end", { id }, token).catch(() => {});
+    cleanup(note);
+  }
+  function flushPend() {
+    const r = R.current;
+    r.pend.splice(0).forEach(c => call("/call/ice", { id: r.id, c }, token).catch(() => {}));
+  }
+  function makePc(ice, stream) {
+    const r = R.current, pc = new RTCPeerConnection({ iceServers: ice }), remote = new MediaStream();
+    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    pc.ontrack = e => { remote.addTrack(e.track); setStreams(s => (s.remote === remote ? s : { ...s, remote })); };
+    pc.onicecandidate = e => {
+      if (!e.candidate) return;
+      const c = e.candidate.toJSON();
+      if (r.id) call("/call/ice", { id: r.id, c }, token).catch(() => {}); else r.pend.push(c);
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") { r.startAt = r.startAt || Date.now(); setSt(s => s && s.phase !== "ended" ? { ...s, phase: "active", since: r.startAt } : s); }
+      if (pc.connectionState === "failed") hangup("Connection nahi ban paaya");
+    };
+    r.pc = pc;
+    return pc;
+  }
+  async function media(video) {
+    if (!navigator.mediaDevices || !window.RTCPeerConnection) throw new Error("Is device/browser par call support nahi hai");
+    try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: "user" } : false }); }
+    catch { throw new Error(video ? "Camera aur mic ki permission do" : "Mic ki permission do"); }
+  }
+  async function start(peer, video) {
+    const r = R.current;
+    if (r.busy) return;
+    r.busy = true;
+    setSt({ phase: "calling", dir: "out", peer, video });
+    try {
+      const stream = await media(video);
+      if (!r.busy) { stream.getTracks().forEach(t => t.stop()); return; }
+      r.local = stream; setStreams(s => ({ ...s, local: stream }));
+      const cfg = await call("/call/config", {}, token);
+      const pc = makePc(cfg.iceServers, stream);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      const d = await call("/call/start", { to: peer, video, offer: { type: offer.type, sdp: offer.sdp } }, token);
+      if (!r.busy) { call("/call/end", { id: d.id }, token).catch(() => {}); return; }
+      r.id = d.id; flushPend();
+      setSt(s => (s && s.phase === "calling" ? { ...s, phase: "ringing" } : s));
+    } catch (e) { cleanup(e.message); }
+  }
+  async function accept() {
+    const r = R.current, inc = r.inc;
+    if (!inc || r.accepting) return;
+    r.accepting = true;
+    setSt(s => ({ ...s, phase: "connecting" }));
+    try {
+      const stream = await media(inc.video);
+      r.local = stream; setStreams(s => ({ ...s, local: stream }));
+      const cfg = await call("/call/config", {}, token);
+      const pc = makePc(cfg.iceServers, stream);
+      await pc.setRemoteDescription(inc.offer);
+      for (const c of inc.cands) await pc.addIceCandidate(c).catch(() => {});
+      r.seq = inc.cands.length; r.remoteSet = true;
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      r.id = inc.id;
+      await call("/call/answer", { id: inc.id, answer: { type: ans.type, sdp: ans.sdp } }, token);
+      flushPend();
+    } catch (e) { hangup(e.message); }
+  }
+  function toggle(kind) {
+    const r = R.current;
+    if (!r.local) return;
+    const tr = kind === "mic" ? r.local.getAudioTracks() : r.local.getVideoTracks();
+    const on = !(tr[0] && tr[0].enabled);
+    tr.forEach(t => { t.enabled = on; });
+    setSt(s => s && { ...s, [kind === "mic" ? "muted" : "camOff"]: !on });
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    let stop = false;
+    const tick = async () => {
+      const r = R.current;
+      try {
+        if (r.id) {
+          const d = await call("/call/poll", { id: r.id, since: r.seq }, token);
+          if (!stop && r.id) {
+            if (d.call.state === "ended") cleanup(WHY[d.call.why] || "Call khatam");
+            else {
+              if (d.call.answer && !r.remoteSet && r.pc) { r.remoteSet = true; await r.pc.setRemoteDescription(d.call.answer); }
+              if (r.remoteSet && r.pc) for (const c of d.cands) { await r.pc.addIceCandidate(c).catch(() => {}); r.seq++; }
+            }
+          }
+        } else if (!r.busy) {
+          const d = await call("/call/poll", {}, token);
+          if (d.incoming && !stop && !R.current.busy) {
+            r.inc = d.incoming; r.busy = true;
+            setSt({ phase: "incoming", dir: "in", peer: d.incoming.from, video: d.incoming.video, photoVer: d.incoming.photoVer });
+          }
+        } else if (r.inc && !r.accepting) {
+          const d = await call("/call/poll", {}, token);
+          if (!r.accepting && !r.id) {
+            if (!d.incoming || d.incoming.id !== r.inc.id) cleanup("Missed call");
+            else r.inc = d.incoming;
+          }
+        }
+      } catch {}
+      if (!stop) R.current.timer = setTimeout(tick, R.current.id ? 800 : 2000);
+    };
+    tick();
+    return () => { stop = true; clearTimeout(R.current.timer); };
+  }, [token]);
+
+  return { st, streams, start, accept, hangup: () => hangup(), toggle };
+}
+
+function CallOverlay({ c, token }) {
+  const { st, streams } = c;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!st || st.phase !== "active") return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [st && st.phase]);
+  if (!st) return null;
+  const secs = st.since ? Math.max(0, Math.floor((now - st.since) / 1000)) : 0;
+  const clock = String(Math.floor(secs / 60)).padStart(2, "0") + ":" + String(secs % 60).padStart(2, "0");
+  const label = { calling: "Call lag rahi hai…", ringing: "Ring ho raha hai…", incoming: st.video ? "Incoming video call" : "Incoming voice call", connecting: "Jud raha hai…", active: clock, ended: st.note || "Call khatam" }[st.phase];
+  const bigVideo = st.video && st.phase === "active" && streams.remote;
+  return (
+    <div className={"callov" + (bigVideo ? " vid" : "")}>
+      <Stream stream={streams.remote} video={!!st.video} cls="rvid" />
+      {st.video && streams.local && <Stream stream={streams.local} video muted cls="lvid" />}
+      <div className="cinfo">
+        <Avatar name={st.peer} ver={st.photoVer || 0} token={token} big />
+        <b>{st.peer}</b>
+        <span>{label}</span>
+      </div>
+      <div className="cbtns">
+        {st.phase === "incoming" ? (
+          <>
+            <button className="cb red" onClick={c.hangup} aria-label="Decline">{IC.hang}</button>
+            <button className="cb green" onClick={c.accept} aria-label="Accept">{st.video ? IC.video : IC.phone}</button>
+          </>
+        ) : st.phase !== "ended" && (
+          <>
+            <button className={"cb" + (st.muted ? " off" : "")} onClick={() => c.toggle("mic")} aria-label="Mute">{st.muted ? IC.micoff : IC.mic}</button>
+            {st.video && <button className={"cb" + (st.camOff ? " off" : "")} onClick={() => c.toggle("cam")} aria-label="Camera">{st.camOff ? IC.camoff : IC.video}</button>}
+            <button className="cb red" onClick={c.hangup} aria-label="End call">{IC.hang}</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------- AI assistant ----------
+const AI_CHIPS = ["Story kaise lagate hain?", "Reel mein music kaise add karu?", "Account private kaise karu?", "Video call kaise karte hain?"];
+function AIChat({ session }) {
+  const key = "gs_ai_" + session.username;
+  const [msgs, setMsgs] = useState(() => saved.get(key, []));
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const box = useRef(null);
+  useEffect(() => {
+    saved.set(key, msgs.slice(-40));
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [msgs, busy]);
+  async function ask(q) {
+    q = (q === undefined ? text : q).trim();
+    if (!q || busy) return;
+    setText(""); setErr("");
+    const next = [...msgs, { role: "user", content: q }];
+    setMsgs(next); setBusy(true);
+    try {
+      const d = await call("/ai", { messages: next.slice(-20) }, session.token);
+      setMsgs(m => [...m, { role: "assistant", content: d.reply }]);
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div className="aiwrap">
+      <header className="top brandtop">
+        <span className="aibadge">{IC.sparkle}</span>
+        <div className="grow"><b>Blue AI</b><div className="aisub">Aapka AI assistant — kuch bhi poochho</div></div>
+        {msgs.length > 0 && <button className="ghost" onClick={() => { setMsgs([]); setErr(""); }} aria-label="Chat saaf karo">🗑</button>}
+      </header>
+      <div className="aimsgs" ref={box}>
+        {!msgs.length && (
+          <div className="aihello">
+            <div className="aibig">{IC.sparkle}</div>
+            <h3>Namaste! Main Blue AI hu 👋</h3>
+            <p>App ya kisi bhi topic ke baare mein sawal poochho. Main Hindi, English aur Gujarati mein jawab de sakta hu.</p>
+            <div className="aichips">{AI_CHIPS.map(c => <button key={c} onClick={() => ask(c)}>{c}</button>)}</div>
+          </div>
+        )}
+        {msgs.map((m, i) => <div key={i} className={"aim " + (m.role === "user" ? "me" : "bot")}>{linkify(m.content)}</div>)}
+        {busy && <div className="aim bot typing"><i /><i /><i /></div>}
+      </div>
+      {err && <div className="err pad">{err}</div>}
+      <form className="aiform" onSubmit={e => { e.preventDefault(); ask(); }}>
+        <input value={text} maxLength={1000} placeholder="Apna sawal likho…" onChange={e => setText(e.target.value)} />
+        <button disabled={busy || !text.trim()} aria-label="Bhejo">{IC.send}</button>
+      </form>
+    </div>
+  );
+}
+
+
 const ntext = n => n.type === "follow" ? "ne aapko follow kiya"
   : n.type === "like" ? "ne aapki post ko like kiya"
   : n.type === "comment" ? "ne comment kiya: " + n.text
   : n.where === "story" ? "ne aapko story mein mention kiya"
   : "ne comment mein aapko mention kiya: " + n.text;
 
-function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch }) {
+function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }) {
   const [sub, setSub] = useState("chats");
   const [chats, setChats] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -726,7 +928,7 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch }) {
     } else if (sub === "stories") {
       call("/story/feed", {}, session.token).then(d => setGroups(d.groups)).catch(() => setGroups([]));
     } else if (sub === "reels") {
-      call("/reel/feed", { kind: "video" }, session.token).then(d => setVreels(d.reels)).catch(() => setVreels([]));
+      call("/reel/feed", {}, session.token).then(d => setVreels(d.reels)).catch(() => setVreels([]));
     }
   }, [sub]);
   const totalUnread = chats.reduce((n, c) => n + (c.unread || 0), 0);
@@ -766,6 +968,10 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch }) {
       {sub === "stories" && (
         <div className="list">
           {open !== null && groups && <StoryViewer groups={groups} start={open} token={session.token} onClose={() => setOpen(null)} />}
+          <button className="crow" onClick={toCreate}>
+            <span className="ring add"><Avatar name={session.username} ver={0} token={session.token} /></span>
+            <div className="grow"><b>+ Story lagao</b><div className="preview">Apni nayi story banao</div></div>
+          </button>
           {(groups || []).map((g, k) => (
             <button key={g.username} className="crow" onClick={() => setOpen(k)}>
               <span className="ring"><Avatar name={g.username} ver={g.photoVer} token={session.token} /></span>
@@ -1228,7 +1434,7 @@ function Auth({ onLogin }) {
   );
 }
 
-function Conversation({ session, other, onBack, onAuthFail }) {
+function Conversation({ session, other, onBack, onAuthFail, onCall }) {
   const [msgs, setMsgs] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [online, setOnline] = useState(false);
@@ -1313,6 +1519,8 @@ function Conversation({ session, other, onBack, onAuthFail }) {
         <button className="ghost back" onClick={onBack} aria-label="Wapas">←</button>
         <Avatar name={other} ver={ver} token={session.token} />
         <div className="grow"><Name u={other} /><div className="muted small">{online ? "Online" : "Offline"}</div></div>
+        <button className="ghost callbtn" onClick={() => onCall(false)} aria-label="Voice call">{IC.phone}</button>
+        <button className="ghost callbtn" onClick={() => onCall(true)} aria-label="Video call">{IC.video}</button>
       </header>
       <div className="msgs" ref={box}>
         {loaded && !msgs.length && <p className="empty">{other} ko pehla message bhejo.</p>}
