@@ -273,7 +273,8 @@ app.post("/api/follow", auth, h(async (req, res) => {
   if (req.body.on) {
     if (await isBlocked(u, req.user) || await isBlocked(req.user, u)) return res.status(403).json({ error: "Aap is user ko follow nahi kar sakte" });
     await store.put("follows", id, { from: req.user, to: u, t: Date.now() });
-  } else await store.del("follows", id);
+    await notify(u, req.user, "follow", {}, "follow:" + id);
+  } else { await store.del("follows", id); await store.del("notifs", "follow:" + id); }
   res.json({ ok: true });
 }));
 
@@ -344,6 +345,8 @@ app.post("/api/story/create", auth, h(async (req, res) => {
     mention: cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20),
     caption: String(b.caption || "").slice(0, 120), draw, audience: b.audience === "close" ? "close" : "all", t: Date.now()
   });
+  const mn = cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20);
+  if (mn && (await store.getUser(mn))) await notify(mn, req.user, "mention", { where: "story" });
   res.json({ ok: true });
 }));
 
@@ -416,6 +419,8 @@ app.post("/api/reel/react", auth, h(async (req, res) => {
   const key = id + ">" + req.user;
   if (v === 1 || v === -1) await store.put("reactions", key, { reel: id, user: req.user, v });
   else await store.del("reactions", key);
+  if (v === 1) await notify(r.user, req.user, "like", { reel: id }, "like:" + key);
+  else await store.del("notifs", "like:" + key);
   res.json({ reel: await reelView(r, req.user) });
 }));
 
@@ -429,6 +434,10 @@ app.post("/api/reel/comment", auth, h(async (req, res) => {
   if (!text) return res.status(400).json({ error: "Khaali comment nahi ho sakta" });
   if (!(await store.find("reels", { _id: id })).length) return res.status(404).json({ error: "Reel nahi mili" });
   await store.put("comments", newId(), { reel: id, user: req.user, text, t: Date.now() });
+  const rr = (await store.find("reels", { _id: id }))[0];
+  await notify(rr.user, req.user, "comment", { reel: id, text: text.slice(0, 80) });
+  const names = [...new Set((text.match(/@([a-z0-9_]{3,20})/gi) || []).map(m => m.slice(1).toLowerCase()))].slice(0, 5);
+  for (const n of names) if (n !== rr.user && (await store.getUser(n))) await notify(n, req.user, "mention", { reel: id, text: text.slice(0, 80), where: "comment" });
   res.json({ ok: true });
 }));
 
@@ -493,6 +502,31 @@ app.post("/api/close/set", auth, h(async (req, res) => {
   if (req.body.on) await store.put("close", req.user + ">" + u, { from: req.user, to: u });
   else await store.del("close", req.user + ">" + u);
   res.json({ ok: true });
+}));
+
+// ---------- Notifications (shown inside Messages) ----------
+const notify = async (to, from, type, extra = {}, id) => {
+  if (!to || to === from) return;
+  if ((await isBlocked(to, from)) || (await isBlocked(from, to))) return;
+  await store.put("notifs", id || newId(), { to, from, type, t: Date.now(), ...extra });
+};
+
+app.post("/api/notifs/list", auth, h(async (req, res) => {
+  const d = (await store.getUser(req.user)) || {};
+  const list = (await store.find("notifs", { to: req.user })).sort((a, b) => b.t - a.t).slice(0, 50);
+  const v = await store.photoVers([...new Set(list.map(n => n.from))]);
+  res.json({ seen: d.notifSeen || 0, notifs: list.map(n => ({ id: n._id, type: n.type, from: n.from, photoVer: v[n.from], reel: n.reel || "", text: n.text || "", where: n.where || "", t: n.t })) });
+}));
+
+app.post("/api/notifs/read", auth, h(async (req, res) => {
+  await store.update(req.user, { notifSeen: Date.now() });
+  res.json({ ok: true });
+}));
+
+app.post("/api/notifs/count", auth, h(async (req, res) => {
+  const d = (await store.getUser(req.user)) || {};
+  const n = (await store.find("notifs", { to: req.user })).filter(x => x.t > (d.notifSeen || 0)).length;
+  res.json({ count: n });
 }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, db: store.kind }));
