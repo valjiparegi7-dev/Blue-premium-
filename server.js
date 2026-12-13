@@ -220,6 +220,15 @@ app.post("/api/chats", auth, h(async (req, res) => {
   const list = (await store.getChats(req.user)).map(c => ({ with: c.users.find(u => u !== req.user) || req.user, last: c.last }));
   const v = await store.photoVers(list.map(c => c.with));
   const hid = await hiddenOnline();
+  const read = req.body.read && typeof req.body.read === "object" ? req.body.read : {};
+  for (const c of list) {
+    c.unread = 0;
+    const seen = Number(read[c.with]) || 0;
+    if (c.last && c.last.from !== req.user && c.last.id > seen) {
+      const ms = await store.getMessages(pairOf(req.user, c.with), seen);
+      c.unread = Math.min(99, ms.filter(m => m.from !== req.user).length) || 1;
+    }
+  }
   res.json({ chats: list.map(c => ({ ...c, online: isOnline(c.with) && !hid.has(c.with), photoVer: v[c.with] })) });
 }));
 
@@ -302,6 +311,16 @@ app.post("/api/friends", auth, h(async (req, res) => {
   res.json({ users: mutual.map(u => ({ username: u, photoVer: v[u] })) });
 }));
 
+async function myTotals(u) {
+  const mine = await store.find("reels", { user: u });
+  let likes = 0, comments = 0;
+  for (const r of mine) {
+    likes += (await store.find("reactions", { reel: r._id })).filter(x => x.v === 1).length;
+    comments += (await store.find("comments", { reel: r._id })).length;
+  }
+  return { totalLikes: likes, totalComments: comments };
+}
+
 app.post("/api/profile/get", auth, h(async (req, res) => {
   const u = cleanUser(req.body.username);
   const doc = USERNAME_RE.test(u) ? await store.getUser(u) : null;
@@ -316,7 +335,8 @@ app.post("/api/profile/get", auth, h(async (req, res) => {
     iBlocked: await isBlocked(req.user, u), isMe: u === req.user,
     private: !!doc.private,
     locked: !!doc.private && u !== req.user && !followers.some(f => f.from === req.user),
-    reels: (doc.private && u !== req.user && !followers.some(f => f.from === req.user)) ? 0 : (await store.find("reels", { user: u })).length
+    reels: (doc.private && u !== req.user && !followers.some(f => f.from === req.user)) ? 0 : (await store.find("reels", { user: u })).length,
+    ...(u === req.user ? await myTotals(u) : {})
   });
 }));
 
@@ -371,7 +391,8 @@ async function reelView(r, me) {
   const rx = await store.find("reactions", { reel: r._id });
   const cm = await store.find("comments", { reel: r._id });
   const mine = rx.find(x => x.user === me);
-  return { id: r._id, user: r.user, url: r.url, title: r.title, desc: r.desc, filter: r.filter, t: r.t,
+  const ow = (await store.getUser(r.user)) || {};
+  return { hideCounts: !!ow.hideCounts && r.user !== me, noShare: !!ow.noShare && r.user !== me, id: r._id, user: r.user, url: r.url, title: r.title, desc: r.desc, filter: r.filter, t: r.t,
     kind: r.kind || "video", adj: r.adj || "", music: r.music || null, trim: r.trim || null, text: r.text || "", sticker: r.sticker || "",
     likes: rx.filter(x => x.v === 1).length, dislikes: rx.filter(x => x.v === -1).length,
     comments: cm.length, mine: mine ? mine.v : 0 };
@@ -415,7 +436,16 @@ app.post("/api/reel/get", auth, h(async (req, res) => {
 app.post("/api/reel/user", auth, h(async (req, res) => {
   const u = cleanUser(req.body.username);
   if (!USERNAME_RE.test(u) || !(await canSeeUser(req.user, u))) return res.json({ reels: [] });
-  const list = (await store.find("reels", { user: u })).sort((a, b) => b.t - a.t);
+  let list = (await store.find("reels", { user: u })).sort((a, b) => b.t - a.t);
+  if (req.body.liked) {
+    if (u !== req.user) return res.json({ reels: [] });
+    const likedIds = new Set((await store.find("reactions", { user: u })).filter(x => x.v === 1).map(x => x.reel));
+    const bl = await blockedWith(req.user);
+    const all = await store.find("reels", {});
+    const out = [];
+    for (const r of all.filter(r => likedIds.has(r._id) && !bl.has(r.user)).sort((a, b) => b.t - a.t)) if (await canSeeUser(req.user, r.user)) out.push(r);
+    list = out;
+  }
   res.json({ reels: list.map(r => ({ id: r._id, url: r.url, title: r.title, filter: r.filter, kind: r.kind || "video", adj: r.adj || "" })) });
 }));
 
@@ -466,12 +496,12 @@ const canSeeUser = async (me, u) => {
 
 app.post("/api/settings/get", auth, h(async (req, res) => {
   const d = (await store.getUser(req.user)) || {};
-  res.json({ private: !!d.private, hideOnline: !!d.hideOnline, dmOnly: !!d.dmOnly, storyAud: d.storyAud || "followers" });
+  res.json({ private: !!d.private, hideOnline: !!d.hideOnline, dmOnly: !!d.dmOnly, storyAud: d.storyAud || "followers", noShare: !!d.noShare, hideCounts: !!d.hideCounts });
 }));
 
 app.post("/api/settings/set", auth, h(async (req, res) => {
   const patch = {};
-  for (const k of ["private", "hideOnline", "dmOnly"]) if (typeof req.body[k] === "boolean") patch[k] = req.body[k];
+  for (const k of ["private", "hideOnline", "dmOnly", "noShare", "hideCounts"]) if (typeof req.body[k] === "boolean") patch[k] = req.body[k];
   if (["mutual", "followers", "all"].includes(req.body.storyAud)) patch.storyAud = req.body.storyAud;
   if (Object.keys(patch).length) await store.update(req.user, patch);
   res.json({ ok: true });
