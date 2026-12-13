@@ -32,6 +32,108 @@ app.get('/health', (req, res) => {
   res.json({ ok: true, db: dbStatus });
 });
 
+// Jamendo Music Library routes (/api/music & /api/music/search)
+async function fetchJamendoTracks({ q = '', tag = '', limit = 15, offset = 0 } = {}) {
+  const clientId = (process.env.JAMENDO_CLIENT_ID || '').trim();
+  if (!clientId) {
+    return {
+      configured: false,
+      tracks: [],
+      message: 'Music library ke liye Render par JAMENDO_CLIENT_ID set karein.'
+    };
+  }
+
+  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 15, 1), 50);
+  const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    format: 'json',
+    limit: String(safeLimit),
+    offset: String(safeOffset),
+    audioformat: 'mp32',
+    imagesize: '300',
+    order: q ? 'relevance' : 'popularity_total'
+  });
+
+  if (q) {
+    params.set('namesearch', q);
+  }
+  if (tag) {
+    params.set('tags', tag);
+  }
+
+  const url = `https://api.jamendo.com/v3.0/tracks/?${params.toString()}`;
+  const response = await fetch(url);
+  const data = await response.json();
+
+  if (!response.ok || data?.headers?.code !== 0) {
+    console.error('Jamendo API error:', response.status, JSON.stringify(data));
+    return {
+      configured: true,
+      tracks: [],
+      message: 'Jamendo music fetch karne mein dikkat aayi, thodi der baad try karein.'
+    };
+  }
+
+  const tracks = (data?.results || []).map((t) => ({
+    id: String(t.id),
+    title: t.name || 'Untitled Track',
+    artist: t.artist_name || 'Unknown Artist',
+    album: t.album_name || '',
+    durationSec: Number(t.duration) || 0,
+    coverUrl: t.image || '',
+    audioUrl: t.audio || '',
+    downloadUrl: t.audiodownload_allowed ? t.audiodownload || '' : '',
+    downloadAllowed: Boolean(t.audiodownload_allowed),
+    licenseUrl: t.license_ccurl || '',
+    source: 'jamendo'
+  }));
+
+  return {
+    configured: true,
+    tracks,
+    count: tracks.length
+  };
+}
+
+app.get('/api/music', async (req, res) => {
+  try {
+    const { q = '', tag = '', limit = '15', offset = '0' } = req.query;
+    const result = await fetchJamendoTracks({
+      q: String(q || '').trim(),
+      tag: String(tag || '').trim(),
+      limit,
+      offset
+    });
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('GET /api/music error:', err);
+    return res.json({
+      ok: false,
+      tracks: [],
+      message: 'Music library load karte waqt network error aaya.'
+    });
+  }
+});
+
+app.get('/api/music/search', async (req, res) => {
+  try {
+    const q = String(req.query?.q || req.query?.query || '').trim();
+    const tag = String(req.query?.tag || '').trim();
+    const limit = req.query?.limit || '20';
+    const result = await fetchJamendoTracks({ q, tag, limit });
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('GET /api/music/search error:', err);
+    return res.json({
+      ok: false,
+      tracks: [],
+      message: 'Song search karte waqt network error aaya.'
+    });
+  }
+});
+
 // Blue AI route (Groq API + safe fallback)
 app.post('/api/ai', async (req, res) => {
   try {
