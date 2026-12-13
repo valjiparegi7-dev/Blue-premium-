@@ -601,25 +601,34 @@ function Create({ session, done }) {
     setErr(""); setSf({ file: f, isVideo: f.type.startsWith("video") });
   }
   if (sf) return <StoryEditor file={sf.file} isVideo={sf.isVideo} kind={mode} token={session.token} me={session.username} onClose={() => setSf(null)} onDone={() => { setSf(null); done(); }} />;
-  const Tile = ({ ic, lb, accept, cap }) => (
-    <label className="atile">{ic}<b>{lb}</b><input type="file" hidden accept={accept} capture={cap} onChange={pick} /></label>
+  const Tile = ({ ic, lb, desc, accept, cap, featured }) => (
+    <label className={"uploadtile" + (featured ? " featured" : "")}>
+      <span className="uploadicon">{ic}</span><b>{lb}</b><small>{desc}</small>
+      <input type="file" hidden accept={accept} capture={cap} onChange={pick} />
+    </label>
   );
   return (
-    <div className="addstory">
-      <div className="ahead"><button onClick={done} aria-label="Band karo">✕</button><b>{mode === "story" ? "Add to story" : mode === "reel" ? "New reel" : "New post"}</b><span /></div>
-      <div className="seg">
-        {[["story", "Story"], ["reel", "Reel"], ["post", "Post"]].map(([k, n]) => (
-          <button key={k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setErr(""); }}>{n}</button>
+    <div className="addstory uploadstudio">
+      <div className="studiohead">
+        <button onClick={done} aria-label="Band karo">✕</button>
+        <div><small>BLUE PREMIUM STUDIO</small><b>Create something amazing</b></div>
+        <span className="studio-crown">♛</span>
+      </div>
+      <div className="studio-intro"><span className="studio-kicker">CREATE & SHARE</span><h2>{mode === "story" ? "Add to Story" : mode === "reel" ? "Create a Reel" : "Create a Post"}</h2><p>Apni memories aur creativity duniya ke saath share karo.</p></div>
+      <div className="studio-tabs">
+        {[["story", "◉", "Story"], ["reel", "▶", "Reel"], ["post", "▧", "Post"]].map(([k, ic, n]) => (
+          <button key={k} className={mode === k ? "active" : ""} onClick={() => { setMode(k); setErr(""); }}><span>{ic}</span>{n}</button>
         ))}
       </div>
-      <p className="arec">Recents</p>
-      <div className="agrid">
-        {mode !== "reel" && <Tile ic="📷" lb="Camera" accept="image/*" cap="environment" />}
-        {mode !== "post" && <Tile ic="🎥" lb="Video" accept="video/*" cap="environment" />}
-        <Tile ic="🖼" lb="Gallery" accept={mode === "story" ? "image/*,video/*" : mode === "reel" ? "video/*" : "image/*"} />
+      <div className="studio-section"><div><b>Start creating</b><small>Choose how you want to upload</small></div><span>STEP 01</span></div>
+      <div className="uploadgrid">
+        {mode !== "reel" && <Tile ic="📷" lb="Camera" desc="Capture a moment" accept="image/*" cap="environment" />}
+        {mode !== "post" && <Tile ic="🎬" lb="Video" desc="Record a video" accept="video/*" cap="environment" />}
+        <Tile ic="▧" lb="Gallery" desc="Choose from device" accept={mode === "story" ? "image/*,video/*" : mode === "reel" ? "video/*" : "image/*"} featured />
       </div>
-      <p className="ahint">Chuno, phir Effects, Adjust, Trim, Music, Text aur Stickers se edit karo. {mode === "reel" ? "Reel 60 second tak ki ho sakti hai." : ""}</p>
+      <div className="studio-tip"><span>✦</span><div><b>Make it yours</b><small>Next step mein available editor se text, stickers, effects, music aur trim add kar sakte ho.</small></div></div>
       <div className="err pad">{err}</div>
+      <p className="studio-foot">BLUE PREMIUM <i>•</i> CREATE WITH CONFIDENCE</p>
     </div>
   );
 }
@@ -749,6 +758,7 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
   const [reels, setReels] = useState([]);
   const [story, setStory] = useState(null);
   const [showStory, setShowStory] = useState(false);
+  const [showInsights, setShowInsights] = useState(false);
 
   async function load() {
     try { const d = await call("/profile/get", { username: user }, session.token); setP(d); setBio(d.bio || ""); }
@@ -796,7 +806,7 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
   return (
     <>
       {head}
-      <div className="ph">
+      <div className="ph premium-profile">
         <div className="phtop">
           {story
             ? <button className="ring bigring" onClick={() => setShowStory(true)} aria-label="Story dekho"><Avatar name={user} ver={p.photoVer} token={session.token} mid /></button>
@@ -809,6 +819,13 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
         </div>
         {showStory && story && <StoryViewer groups={[story]} start={0} token={session.token} onClose={() => setShowStory(false)} />}
         <div className="pname"><Name u={user} /></div>
+        {p.isMe && <button className="creator-dash-toggle" onClick={() => setShowInsights(v => !v)}>{showInsights ? "Hide creator overview" : "♛  Professional dashboard"} <span>›</span></button>}
+        {showInsights && p.isMe && <div className="creator-overview">
+          <div><small>Published reels</small><b>{p.reels || 0}</b></div>
+          <div><small>Followers</small><b>{p.followers || 0}</b></div>
+          <div><small>Following</small><b>{p.following || 0}</b></div>
+          <p>Yeh overview aapke current account data par based hai. Views aur reach tabhi dikhaye jayenge jab app mein unka real tracking data available hoga.</p>
+        </div>}
         {p.bio && <p className="pbio">{p.bio}</p>}
         {p.locked && <p className="pbio muted">🔒 Ye account private hai. Reels dekhne ke liye follow karo.</p>}
         {edit && (
@@ -990,7 +1007,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
   return (
     <>
       <TopBar title="Settings and activity" onBack={onBack} />
-      <div className="sets2">
+      <div className="sets2 premium-settings">
         <h4>Your account</h4>
         <Row icon="👤" label="Account" to="account" />
         <h4>Who can see your content</h4>
