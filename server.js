@@ -343,7 +343,7 @@ app.post("/api/story/create", auth, h(async (req, res) => {
     filter: String(b.filter || "").slice(0, 20), text: String(b.text || "").slice(0, 120),
     sticker: String(b.sticker || "").slice(0, 16),
     mention: cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20),
-    caption: String(b.caption || "").slice(0, 120), draw, audience: b.audience === "close" ? "close" : "all", t: Date.now()
+    caption: String(b.caption || "").slice(0, 120), adj: cleanAdj(b.adj), music: cleanMusic(b.music), trim: cleanTrim(b.trim), draw, audience: b.audience === "close" ? "close" : "all", t: Date.now()
   });
   const mn = cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20);
   if (mn && (await store.getUser(mn))) await notify(mn, req.user, "mention", { where: "story" });
@@ -352,9 +352,12 @@ app.post("/api/story/create", auth, h(async (req, res) => {
 
 app.post("/api/story/feed", auth, h(async (req, res) => {
   const since = Date.now() - 24 * 3600 * 1000;
-  const users = [req.user, ...(await mutualOf(req.user))];
+  const fl = (await store.find("follows", { from: req.user })).map(f => f.to);
+  const fb = (await store.find("follows", { to: req.user })).map(f => f.from);
+  const users = [req.user, ...new Set([...fl, ...fb])];
   const groups = [];
   for (const u of users) {
+    if (u !== req.user && !(await canSeeStory(req.user, u))) continue;
     const closeOk = u === req.user || (await store.find("close", { from: u, to: req.user })).length > 0;
     const items = (await store.find("stories", { user: u })).filter(x => x.t > since && (x.audience !== "close" || closeOk)).sort((a, b) => a.t - b.t)
       .map(({ _id, user, ...rest }) => ({ id: _id, ...rest }));
@@ -369,6 +372,7 @@ async function reelView(r, me) {
   const cm = await store.find("comments", { reel: r._id });
   const mine = rx.find(x => x.user === me);
   return { id: r._id, user: r.user, url: r.url, title: r.title, desc: r.desc, filter: r.filter, t: r.t,
+    kind: r.kind || "video", adj: r.adj || "", music: r.music || null, trim: r.trim || null, text: r.text || "", sticker: r.sticker || "",
     likes: rx.filter(x => x.v === 1).length, dislikes: rx.filter(x => x.v === -1).length,
     comments: cm.length, mine: mine ? mine.v : 0 };
 }
@@ -379,11 +383,13 @@ const blockedWith = async me => new Set([
 
 app.post("/api/reel/create", auth, h(async (req, res) => {
   const b = req.body, dur = Number(b.duration) || 0, title = String(b.title || "").trim().slice(0, 80);
+  const kind = b.kind === "photo" ? "photo" : "video";
   if (!okUrl(b.url)) return res.status(400).json({ error: "Video link sahi nahi hai" });
-  if (dur <= 0 || dur > 61) return res.status(400).json({ error: "Reel 60 second se zyada nahi ho sakti" });
-  if (!title) return res.status(400).json({ error: "Title likho" });
+  if (kind === "video" && (dur <= 0 || dur > 61)) return res.status(400).json({ error: "Reel 60 second se zyada nahi ho sakti" });
+  if (kind === "video" && !title) return res.status(400).json({ error: "Title likho" });
   await store.put("reels", newId(), { user: req.user, url: b.url, title, desc: String(b.desc || "").slice(0, 500),
-    filter: String(b.filter || "").slice(0, 20), duration: dur, t: Date.now() });
+    filter: String(b.filter || "").slice(0, 20), duration: dur, kind, adj: cleanAdj(b.adj), music: cleanMusic(b.music), trim: cleanTrim(b.trim),
+    text: String(b.text || "").slice(0, 120), sticker: String(b.sticker || "").slice(0, 16), t: Date.now() });
   res.json({ ok: true });
 }));
 
@@ -409,7 +415,7 @@ app.post("/api/reel/user", auth, h(async (req, res) => {
   const u = cleanUser(req.body.username);
   if (!USERNAME_RE.test(u) || !(await canSeeUser(req.user, u))) return res.json({ reels: [] });
   const list = (await store.find("reels", { user: u })).sort((a, b) => b.t - a.t);
-  res.json({ reels: list.map(r => ({ id: r._id, url: r.url, title: r.title, filter: r.filter })) });
+  res.json({ reels: list.map(r => ({ id: r._id, url: r.url, title: r.title, filter: r.filter, kind: r.kind || "video", adj: r.adj || "" })) });
 }));
 
 app.post("/api/reel/react", auth, h(async (req, res) => {
@@ -459,12 +465,13 @@ const canSeeUser = async (me, u) => {
 
 app.post("/api/settings/get", auth, h(async (req, res) => {
   const d = (await store.getUser(req.user)) || {};
-  res.json({ private: !!d.private, hideOnline: !!d.hideOnline, dmOnly: !!d.dmOnly });
+  res.json({ private: !!d.private, hideOnline: !!d.hideOnline, dmOnly: !!d.dmOnly, storyAud: d.storyAud || "followers" });
 }));
 
 app.post("/api/settings/set", auth, h(async (req, res) => {
   const patch = {};
   for (const k of ["private", "hideOnline", "dmOnly"]) if (typeof req.body[k] === "boolean") patch[k] = req.body[k];
+  if (["mutual", "followers", "all"].includes(req.body.storyAud)) patch.storyAud = req.body.storyAud;
   if (Object.keys(patch).length) await store.update(req.user, patch);
   res.json({ ok: true });
 }));
@@ -479,7 +486,7 @@ app.post("/api/password", auth, h(async (req, res) => {
 
 app.post("/api/story/user", auth, h(async (req, res) => {
   const u = cleanUser(req.body.username);
-  if (!USERNAME_RE.test(u) || (u !== req.user && !(await mutualOf(req.user)).includes(u))) return res.json({ group: null });
+  if (!USERNAME_RE.test(u) || (u !== req.user && !(await canSeeStory(req.user, u)))) return res.json({ group: null });
   const since = Date.now() - 24 * 3600 * 1000;
   const closeOk = u === req.user || (await store.find("close", { from: u, to: req.user })).length > 0;
   const items = (await store.find("stories", { user: u })).filter(x => x.t > since && (x.audience !== "close" || closeOk)).sort((a, b) => a.t - b.t)
@@ -527,6 +534,34 @@ app.post("/api/notifs/count", auth, h(async (req, res) => {
   const d = (await store.getUser(req.user)) || {};
   const n = (await store.find("notifs", { to: req.user })).filter(x => x.t > (d.notifSeen || 0)).length;
   res.json({ count: n });
+}));
+
+// ---------- helpers: story audience, edit fields, music ----------
+const canSeeStory = async (viewer, author) => {
+  if (viewer === author) return true;
+  if ((await blockedWith(viewer)).has(author)) return false;
+  const d = (await store.getUser(author)) || {};
+  const aud = d.storyAud || "followers";
+  if (aud === "all") return true;
+  const vf = (await store.find("follows", { from: viewer, to: author })).length > 0;
+  if (aud === "followers") return vf;
+  return vf && (await store.find("follows", { from: author, to: viewer })).length > 0;
+};
+const cleanAdj = a => /^-?\d{1,3}(\.\d)?(,-?\d{1,3}(\.\d)?){3}$/.test(String(a || "")) ? String(a) : "";
+const cleanMusic = m => (m && typeof m.url === "string" && m.url.length < 400 && /^https:\/\/[a-z0-9.-]*jamendo\.com\//i.test(m.url))
+  ? { url: m.url, name: String(m.name || "").slice(0, 60), artist: String(m.artist || "").slice(0, 40) } : null;
+const cleanTrim = t => (Array.isArray(t) && t.length === 2 && t.every(n => typeof n === "number" && n >= 0 && n < 36000) && t[1] > t[0]) ? [t[0], t[1]] : null;
+
+// Music library: Jamendo (free, legal music). Set JAMENDO_ID in Render environment.
+app.post("/api/music/search", auth, h(async (req, res) => {
+  const id = process.env.JAMENDO_ID;
+  if (!id) return res.status(503).json({ error: "Music library abhi set nahi hui. Render mein JAMENDO_ID daalna baaki hai." });
+  const q = String(req.body.q || "").trim().slice(0, 50);
+  const url = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encodeURIComponent(id) + "&format=json&limit=30&imagesize=100&audioformat=mp32" +
+    (q ? "&search=" + encodeURIComponent(q) : "&order=popularity_week");
+  let d;
+  try { d = await (await fetch(url)).json(); } catch { return res.status(502).json({ error: "Music library se connect nahi ho paaya" }); }
+  res.json({ tracks: (d.results || []).filter(t => t.audio).map(t => ({ id: t.id, name: t.name, artist: t.artist_name, audio: t.audio, image: t.image })) });
 }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, db: store.kind }));
