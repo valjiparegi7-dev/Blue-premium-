@@ -220,6 +220,172 @@ export default function App() {
 }
 
 const CLOUD = "reyyavjw", PRESET = "bluepremium";
+
+const AI_PRESETS = [
+  { id: "glow", name: "Auto Glow", filter: "Beauty", adj: [108, 102, 118, 4], text: "" },
+  { id: "cinema", name: "Cinema AI", filter: "Cinema", adj: [98, 118, 92, 10], text: "" },
+  { id: "neon", name: "Neon AI", filter: "Neon", adj: [105, 116, 155, 0], text: "" },
+  { id: "warm", name: "Golden Warm", filter: "Warm", adj: [106, 105, 128, 16], text: "" },
+  { id: "noir", name: "B&W Mood", filter: "B&W", adj: [102, 124, 0, 0], text: "" },
+];
+
+function parseAiPrompt(rawPrompt) {
+  const q = String(rawPrompt || "").trim();
+  const low = q.toLowerCase();
+  let filter = null;
+  let adj = null;
+  let overlayText = null;
+
+  if (low.includes("neon") || low.includes("cyber") || low.includes("glow night")) {
+    filter = "Neon";
+    adj = [106, 118, 155, 0];
+  } else if (low.includes("cinema") || low.includes("cinematic") || low.includes("film") || low.includes("movie")) {
+    filter = "Cinema";
+    adj = [98, 120, 95, 12];
+  } else if (low.includes("b&w") || low.includes("bw") || low.includes("black and white") || low.includes("noir") || low.includes("monochrome")) {
+    filter = low.includes("noir") || low.includes("dark") ? "Noir" : "B&W";
+    adj = [100, 125, 0, 0];
+  } else if (low.includes("vintage") || low.includes("retro") || low.includes("old")) {
+    filter = "Vintage";
+    adj = [105, 96, 110, 14];
+  } else if (low.includes("warm") || low.includes("sunset") || low.includes("golden") || low.includes("dhoop")) {
+    filter = low.includes("sunset") ? "Sunset" : "Warm";
+    adj = [108, 106, 130, 18];
+  } else if (low.includes("cool") || low.includes("teal") || low.includes("blue")) {
+    filter = low.includes("teal") ? "Teal" : "Cool";
+    adj = [104, 108, 122, 0];
+  } else if (low.includes("beauty") || low.includes("glow") || low.includes("bright") || low.includes("smooth") || low.includes("saaf")) {
+    filter = "Beauty";
+    adj = [112, 102, 120, 4];
+  } else if (low.includes("vivid") || low.includes("pop") || low.includes("color") || low.includes("rang")) {
+    filter = "Vivid";
+    adj = [106, 114, 150, 4];
+  }
+
+  if (low.includes("bright") || low.includes("zyada roshni") || low.includes("light")) {
+    const base = adj || [115, 105, 110, 4];
+    adj = [Math.min(150, base[0] + 10), base[1], base[2], base[3]];
+  }
+  if (low.includes("dark") || low.includes("andhera") || low.includes("moody")) {
+    const base = adj || [88, 115, 105, 6];
+    adj = [Math.max(50, base[0] - 10), Math.min(150, base[1] + 6), base[2], base[3]];
+  }
+
+  const quoteMatch = q.match(/["“']([^"”']+)["”']/);
+  const textMatch = q.match(/(?:text|caption|likho|quote|title)\s*[:\-]\s*(.+)$/i);
+  if (quoteMatch && quoteMatch[1].trim()) {
+    overlayText = quoteMatch[1].trim().slice(0, 120);
+  } else if (textMatch && textMatch[1].trim()) {
+    overlayText = textMatch[1].trim().slice(0, 120);
+  }
+
+  return { filter, adj, overlayText };
+}
+
+const TEMPLATES = [
+  { id: "none", name: "Default", kind: "all", filter: "Normal", adj: [100, 100, 100, 0], textStyle: "classic" },
+  { id: "cinema", name: "Cinema Bar", kind: "all", filter: "Cinema", adj: [98, 120, 95, 10], textStyle: "typewriter" },
+  { id: "neon", name: "Neon Frame", kind: "all", filter: "Neon", adj: [106, 118, 155, 0], textStyle: "neon" },
+  { id: "polaroid", name: "Polaroid", kind: "all", filter: "Vintage", adj: [106, 98, 112, 14], textStyle: "box" },
+  { id: "bold", name: "Bold Impact", kind: "all", filter: "Pop", adj: [108, 116, 145, 4], textStyle: "bold" },
+  { id: "sunset", name: "Golden Hour", kind: "all", filter: "Sunset", adj: [108, 108, 135, 16], textStyle: "gradient" }
+];
+
+const TEXT_STYLES = [
+  ["classic", "Classic"],
+  ["bold", "Bold"],
+  ["neon", "Neon"],
+  ["box", "Box"],
+  ["typewriter", "Mono"],
+  ["gradient", "Gradient"]
+];
+
+const EXTRA_STICKERS = ["🔥", "❤️", "😂", "✨", "👑", "💯", "🎉", "🤩", "🫶", "⚡", "🎵", "📸", "🌟", "💬", "📍", "🎯"];
+
+const PLACES_LIST = [
+  "Mumbai, Maharashtra", "Delhi, India", "Bengaluru, Karnataka", "Ahmedabad, Gujarat",
+  "Surat, Gujarat", "Jaipur, Rajasthan", "Hyderabad, Telangana", "Pune, Maharashtra",
+  "Kolkata, West Bengal", "Chennai, Tamil Nadu", "Goa, India", "Manali, Himachal Pradesh",
+  "Udaipur, Rajasthan", "Dubai, UAE", "London, UK", "New York, USA", "Tokyo, Japan", "Seoul, South Korea"
+];
+
+function makeSynthWavDataUrl(seedStr) {
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const notes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
+  const baseFreq = notes[Math.abs(h) % notes.length];
+  const sr = 11025, dur = 4, nSamples = sr * dur;
+  const buf = new Uint8Array(44 + nSamples);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) buf[off + i] = s.charCodeAt(i); };
+  const write32 = (off, v) => { buf[off] = v & 255; buf[off + 1] = (v >> 8) & 255; buf[off + 2] = (v >> 16) & 255; buf[off + 3] = (v >> 24) & 255; };
+  const write16 = (off, v) => { buf[off] = v & 255; buf[off + 1] = (v >> 8) & 255; };
+  writeStr(0, "RIFF"); write32(4, 36 + nSamples); writeStr(8, "WAVE"); writeStr(12, "fmt ");
+  write32(16, 16); write16(20, 1); write16(22, 1); write32(24, sr); write32(28, sr); write16(32, 1); write16(34, 8);
+  writeStr(36, "data"); write32(40, nSamples);
+  for (let i = 0; i < nSamples; i++) {
+    const t = i / sr;
+    const step = Math.floor(t * 4) % 4;
+    const f = baseFreq * [1, 1.25, 1.5, 1.125][step];
+    const env = Math.min(1, (i % (sr / 4)) / 300) * Math.max(0, 1 - ((i % (sr / 4)) / (sr / 4)));
+    const wave = Math.sin(2 * Math.PI * f * t) * 0.6 + Math.sin(2 * Math.PI * f * 0.5 * t) * 0.4;
+    buf[44 + i] = Math.max(0, Math.min(255, Math.floor(128 + wave * 90 * env)));
+  }
+  let bin = "";
+  for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+  return "data:audio/wav;base64," + btoa(bin);
+}
+
+function resolveAudioSrc(url, idOrName) {
+  if (!url) return "";
+  if (url.startsWith("builtin://")) return makeSynthWavDataUrl(url + (idOrName || ""));
+  return url;
+}
+
+async function applyAiPromptToImageFile(file, promptText) {
+  if (!file || !file.type || !file.type.startsWith("image/")) return file;
+  const parsed = parseAiPrompt(promptText);
+  const imgUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const el = new Image();
+      el.onload = () => res(el);
+      el.onerror = rej;
+      el.src = imgUrl;
+    });
+    const maxSide = 1280;
+    const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+    const w = Math.max(1, Math.round((img.width || 640) * scale));
+    const h = Math.max(1, Math.round((img.height || 640) * scale));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    const adjStr = parsed.adj ? parsed.adj.join(",") : "106,112,135,5";
+    const cssFilter = [fcss(parsed.filter || "Vivid"), adjCss(adjStr)].filter(Boolean).join(" ");
+    g.filter = cssFilter || "none";
+    g.drawImage(img, 0, 0, w, h);
+    g.filter = "none";
+    const low = String(promptText || "").toLowerCase();
+    if (low.includes("neon") || low.includes("glow") || low.includes("cyber")) {
+      const grad = g.createRadialGradient(w * 0.5, h * 0.5, w * 0.1, w * 0.5, h * 0.5, w * 0.7);
+      grad.addColorStop(0, "rgba(56,189,248,0.04)");
+      grad.addColorStop(1, "rgba(168,85,247,0.22)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+    } else if (low.includes("warm") || low.includes("sunset") || low.includes("golden")) {
+      g.fillStyle = "rgba(251,146,60,0.14)";
+      g.fillRect(0, 0, w, h);
+    }
+    const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.9));
+    if (!blob) return file;
+    return new File([blob], (file.name || "ai-edit").replace(/\.[^.]+$/, "") + "-ai.jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(imgUrl);
+  }
+}
+
+
 const FILTERS = [["Normal", ""], ["Beauty", "brightness(1.08) contrast(.95) saturate(1.15) blur(.3px)"], ["Cinema", "contrast(1.25) saturate(.85) brightness(.95) sepia(.15)"], ["Fade", "contrast(.85) brightness(1.1) saturate(.8)"], ["Pop", "contrast(1.2) saturate(1.5) brightness(1.05)"], ["Teal", "hue-rotate(160deg) saturate(1.3) contrast(1.1)"], ["Vivid", "saturate(1.6) contrast(1.1)"], ["Warm", "sepia(.35) saturate(1.4) hue-rotate(-10deg)"], ["Cool", "saturate(1.2) hue-rotate(15deg) brightness(1.05)"], ["B&W", "grayscale(1)"], ["Vintage", "sepia(.7) contrast(.9) brightness(1.1)"], ["Dream", "brightness(1.15) contrast(.9) saturate(1.3)"], ["Neon", "saturate(2.2) contrast(1.25) hue-rotate(-20deg)"], ["Noir", "grayscale(1) contrast(1.5) brightness(.9)"], ["Sunset", "sepia(.5) saturate(1.8) hue-rotate(-25deg)"]];
 const fcss = n => (FILTERS.find(f => f[0] === n) || [])[1] || "";
 const thumbOf = (url, kind) => kind === "photo"
@@ -256,6 +422,28 @@ function StoryViewer({ groups, start, token, onClose }) {
     if (it.type === "image") { const t = setTimeout(next, 5000); return () => clearTimeout(t); }
   }, [gi, ii, it && it.id]);
   if (!g || !it) return null;
+  function applyPreset(p) {
+    setFilter(p.filter);
+    setAdj(p.adj);
+    if (p.text) setText(p.text);
+    setAiNote("Preset applied: " + p.name + " (" + p.filter + ")");
+  }
+  function applyPromptEdit() {
+    const res = parseAiPrompt(aiPrompt);
+    const applied = [];
+    if (res.filter) { setFilter(res.filter); applied.push("Filter: " + res.filter); }
+    if (res.adj) { setAdj(res.adj); applied.push("Adjust updated"); }
+    if (res.overlayText) { setText(res.overlayText); applied.push('Text: "' + res.overlayText + '"'); }
+    if (!applied.length) {
+      setFilter("Vivid");
+      setAdj([106, 112, 132, 6]);
+      if (aiPrompt.trim()) setText(aiPrompt.trim().slice(0, 120));
+      setAiNote("AI auto-style applied");
+    } else {
+      setAiNote("Applied: " + applied.join(" • "));
+    }
+  }
+
   function next() {
     if (ii + 1 < g.items.length) setIi(ii + 1);
     else if (gi + 1 < groups.length) { setGi(gi + 1); setIi(0); }
@@ -271,16 +459,25 @@ function StoryViewer({ groups, start, token, onClose }) {
         <button onClick={e => { e.stopPropagation(); onClose(); }} aria-label="Band karo">✕</button>
       </div>
       <div className="stage">
-        <div className="sfx">
+        <div className={"sfx" + (it.template ? " tpl-" + it.template : "")}>
           {it.type === "video"
             ? <video key={it.id} src={playUrl(it.url, it.trim)} style={st} autoPlay playsInline muted={!!it.music} onEnded={next} />
             : <img key={it.id} src={it.url} style={st} alt="" />}
           {it.draw && <img className="sdraw" src={it.draw} alt="" />}
-          {it.text && <div className="stext">{it.text}</div>}
+          {it.location && <div className="sloc">📍 {it.location}</div>}
+          {it.text && <div className={"stext ts-" + (it.textStyle || "classic")}>{it.text}</div>}
           {it.sticker && <div className="ssticker">{it.sticker}</div>}
           {it.mention && <div className="smention">@{it.mention}</div>}
+          {it.poll && it.poll.q && (
+            <div className="spoll" onClick={e => e.stopPropagation()}>
+              <b>{it.poll.q}</b>
+              <div className="spoll-opts">
+                {(it.poll.opts || []).map((op, idx) => <span key={idx} className="spoll-opt">{op}</span>)}
+              </div>
+            </div>
+          )}
           {it.caption && <div className="scap">{it.caption}</div>}
-          {it.music && <audio key={"a" + it.id} src={it.music.url} autoPlay loop />}
+          {it.music && <audio key={"a" + it.id} src={resolveAudioSrc(it.music.url, it.music.name)} autoPlay loop />}
           {it.music && <div className="mchip">🎵 {it.music.name}</div>}
           {it.audience === "close" && <div className="cflabel">⭐ Close friends</div>}
         </div>
@@ -323,14 +520,23 @@ function ReelCard({ r, session, go, onUpdate, onDelete }) {
       <button className="rhead" onClick={() => go({ type: "profile", user: r.user })}>
         <Avatar name={r.user} ver={r.photoVer} token={session.token} /><Name u={r.user} />
       </button>
-      <div className="rmedia">
+      <div className={"rmedia" + (r.template ? " tpl-" + r.template : "")}>
         {r.kind === "photo"
           ? <img src={r.url} style={mstyle(r.filter, r.adj)} alt={r.title} />
           : <video ref={vr} src={playUrl(r.url, r.trim)} style={mstyle(r.filter, r.adj)} controls playsInline loop preload="metadata"
               muted={!!r.music} onPlay={vPlay} onPause={vPause} onTimeUpdate={vTime} />}
-        {r.text && <div className="stext">{r.text}</div>}
+        {r.location && <div className="sloc">📍 {r.location}</div>}
+        {r.text && <div className={"stext ts-" + (r.textStyle || "classic")}>{r.text}</div>}
         {r.sticker && <div className="ssticker">{r.sticker}</div>}
-        {r.music && <audio ref={ar} src={r.music.url} loop />}
+        {r.poll && r.poll.q && (
+          <div className="spoll">
+            <b>{r.poll.q}</b>
+            <div className="spoll-opts">
+              {(r.poll.opts || []).map((op, idx) => <span key={idx} className="spoll-opt">{op}</span>)}
+            </div>
+          </div>
+        )}
+        {r.music && <audio ref={ar} src={resolveAudioSrc(r.music.url, r.music.name)} loop />}
         {r.music && <div className="mchip">🎵 {r.music.name}</div>}
         {r.music && r.kind === "photo" && <button className="mplay" onClick={toggleMusic}>{playing ? "⏸" : "▶"} 🎵</button>}
       </div>
@@ -375,7 +581,13 @@ const SLIDERS = [["Brightness", 0, 50, 150], ["Contrast", 1, 50, 150], ["Saturat
 
 function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool, initAud }) {
   const story = kind === "story";
-  const [src] = useState(() => URL.createObjectURL(file));
+  const [curFile, setCurFile] = useState(file);
+  const [src, setSrc] = useState(() => URL.createObjectURL(file));
+  useEffect(() => {
+    const nextUrl = URL.createObjectURL(curFile);
+    setSrc(nextUrl);
+    return () => URL.revokeObjectURL(nextUrl);
+  }, [curFile]);
   const [tool, setTool] = useState(initTool || null);
   const [text, setText] = useState("");
   const [sticker, setSticker] = useState("");
@@ -395,6 +607,19 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   const [mlist, setMlist] = useState(null);
   const [merr, setMerr] = useState("");
   const [prev, setPrev] = useState("");
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiNote, setAiNote] = useState("");
+  const [aiFileInput, setAiFileInput] = useState(null);
+  const [template, setTemplate] = useState("");
+  const [textStyle, setTextStyle] = useState("classic");
+  const [location, setLocation] = useState("");
+  const [locQuery, setLocQuery] = useState("");
+  const [pollQ, setPollQ] = useState("");
+  const [pollOpt1, setPollOpt1] = useState("Yes");
+  const [pollOpt2, setPollOpt2] = useState("No");
+  const [pollOpt3, setPollOpt3] = useState("");
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [mentionList, setMentionList] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const cv = useRef(null), strokes = useRef([]), cur = useRef(null), vref = useRef(null);
@@ -416,6 +641,16 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
     try { setMlist((await call("/music/search", { q }, token)).tracks); } catch (e) { setMerr(e.message); setMlist([]); }
   }
   useEffect(() => { if (tool === "music" && !mlist) searchMusic(""); }, [tool]);
+  useEffect(() => {
+    if (tool !== "mention") return;
+    let active = true;
+    const q = mentionQuery.trim().toLowerCase().replace(/^@/, "");
+    call("/search", { q: q || "a" }, token)
+      .then(d => { if (active) setMentionList((d.users || []).slice(0, 12)); })
+      .catch(() => { if (active) setMentionList([]); });
+    return () => { active = false; };
+  }, [tool, mentionQuery, token]);
+
 
   function setStart(v) {
     if (!trim) return;
@@ -439,9 +674,11 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
     setBusy(true); setErr("");
     try {
       if (kind === "reel" && !title.trim()) throw new Error("Title likho");
-      if (isVideo && file.size > 100 * 1024 * 1024) throw new Error("Video 100 MB se badi hai, chhoti video chuno");
-      const url = isVideo ? await cloudUpload(file, "video") : await cloudUpload(await resizeImage(file, 1080), "image");
-      const base = { url, filter, adj: adjStr, music, text, sticker, trim: isVideo ? trim : null };
+      if (isVideo && curFile.size > 100 * 1024 * 1024) throw new Error("Video 100 MB se badi hai, chhoti video chuno");
+      const url = isVideo ? await cloudUpload(curFile, "video") : await cloudUpload(await resizeImage(curFile, 1080), "image");
+      const pollOpts = [pollOpt1, pollOpt2, pollOpt3].map(x => x.trim()).filter(Boolean).slice(0, 4);
+      const pollObj = pollQ.trim() && pollOpts.length >= 2 ? { q: pollQ.trim().slice(0, 120), opts: pollOpts } : null;
+      const base = { url, filter, adj: adjStr, music, text, sticker, trim: isVideo ? trim : null, template, textStyle, location, poll: pollObj };
       if (story) {
         const draw = strokes.current.length ? cv.current.toDataURL("image/png") : "";
         await call("/story/create", { ...base, type: isVideo ? "video" : "image", mention, caption, draw, audience: aud }, token);
@@ -454,7 +691,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
     } catch (e) { setErr(e.message); setBusy(false); }
   }
 
-  const TOOLS = [["text", "Aa", "Text"], ["sticker", "😊", "Stickers"], ["fx", "✨", "Effects"], ["adjust", "◐", "Adjust"], ["music", "🎵", "Music"]];
+  const TOOLS = [["ai", "🤖", "AI Edit"], ["template", "▣", "Template"], ["poll", "📊", "Poll"], ["location", "📍", "Location"], ["text", "Aa", "Text"], ["sticker", "😊", "Stickers"], ["fx", "✨", "Effects"], ["adjust", "◐", "Adjust"], ["music", "🎵", "Music"]];
   if (isVideo) TOOLS.push(["trim", "✂", "Trim"]);
   if (story) TOOLS.push(["mention", "@", "Mention"], ["draw", "✎", "Draw"]);
   const st = mstyle(filter, adjStr);
@@ -475,15 +712,24 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   return (
     <div className="edit">
       <div className="eframe">
-        <div className={"sfx" + (kind === "post" ? " post" : "")}>
+        <div className={"sfx" + (kind === "post" ? " post" : "") + (template ? " tpl-" + template : "")}>
           {isVideo
             ? <video ref={vref} src={src} style={st} autoPlay loop muted playsInline
                 onLoadedMetadata={e => { const d = e.target.duration; if (!Number.isFinite(d) || d <= 0) return; setVdur(d); setTrim([0, kind === "reel" ? Math.min(d, 60) : d]); }}
                 onTimeUpdate={e => { if (trim && e.target.currentTime >= trim[1]) e.target.currentTime = trim[0]; }} />
             : <img src={src} style={st} alt="" />}
-          {text && <div className="stext">{text}</div>}
+          {location && <div className="sloc">📍 {location}</div>}
+          {text && <div className={"stext ts-" + (textStyle || "classic")}>{text}</div>}
           {sticker && <div className="ssticker">{sticker}</div>}
           {mention && <div className="smention">@{mention}</div>}
+          {pollQ.trim() && (
+            <div className="spoll">
+              <b>{pollQ.trim()}</b>
+              <div className="spoll-opts">
+                {[pollOpt1, pollOpt2, pollOpt3].map(x => x.trim()).filter(Boolean).map((op, i) => <span key={i} className="spoll-opt">{op}</span>)}
+              </div>
+            </div>
+          )}
           {music && <div className="mchip">🎵 {music.name}</div>}
           {story && <canvas ref={cv} width="360" height="640" className={"dcv" + (tool === "draw" ? " on" : "")}
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
@@ -491,7 +737,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
             <input className="capin" value={caption} maxLength={120} placeholder="Add a caption…" onChange={e => setCaption(e.target.value)} />
           )}
         </div>
-        {music && tool !== "music" && <audio src={music.url} autoPlay loop />}
+        {music && tool !== "music" && <audio src={resolveAudioSrc(music.url, music.name)} autoPlay loop />}
         {tool === null && <button className="eback" onClick={onClose} aria-label="Wapas">←</button>}
         {tool === null && (
           <div className="rtools">
@@ -505,22 +751,165 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
             <button onClick={() => setTool(null)}>Done</button>
           </div>
         )}
-        {(tool === "text" || tool === "mention") && (
-          <div className="inpanel">
-            <input autoFocus maxLength={tool === "text" ? 120 : 20} autoCapitalize="none"
-              placeholder={tool === "text" ? "Text likho…" : "Kisi ka username (@mention)"}
-              value={tool === "text" ? text : mention}
-              onChange={e => tool === "text" ? setText(e.target.value) : setMention(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} />
-            <button onClick={() => setTool(null)}>Done</button>
+        {tool === "text" && (
+          <div className="aipanel">
+            <div className="aihead">
+              <b>Aa Text & Style</b>
+              <button type="button" className="fxdone" onClick={() => setTool(null)}>Done</button>
+            </div>
+            <div className="aipresets">
+              {TEXT_STYLES.map(([k, lb]) => (
+                <button key={k} type="button" className={"aipill" + (textStyle === k ? " on" : "")} onClick={() => setTextStyle(k)}>{lb}</button>
+              ))}
+            </div>
+            <input autoFocus maxLength={120} placeholder="Text likho…" value={text} onChange={e => setText(e.target.value)} />
+          </div>
+        )}
+        {tool === "mention" && (
+          <div className="aipanel">
+            <div className="aihead">
+              <b>@ Dost Ki ID Search Karo</b>
+              <button type="button" className="fxdone" onClick={() => setTool(null)}>Done</button>
+            </div>
+            <input autoFocus maxLength={20} autoCapitalize="none" placeholder="Dost ki ID / username search karo…"
+              value={mentionQuery || mention}
+              onChange={e => {
+                const clean = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "");
+                setMentionQuery(clean);
+                setMention(clean);
+              }} />
+            <div className="aipresets">
+              {mentionList.map(u => (
+                <button key={u.username} type="button" className={"aipill" + (mention === u.username ? " on" : "")}
+                  onClick={() => { setMention(u.username); setMentionQuery(u.username); setTool(null); }}>
+                  @{u.username}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {tool === "sticker" && (
           <div className="stkpanel">
-            <div className="stkgrid">{STICKERS.map(s => <button key={s} onClick={() => { setSticker(sticker === s ? "" : s); setTool(null); }}>{s}</button>)}</div>
+            <div className="stkgrid">{[...new Set([...STICKERS, ...EXTRA_STICKERS])].map(s => <button key={s} onClick={() => { setSticker(sticker === s ? "" : s); setTool(null); }}>{s}</button>)}</div>
             <button className="fxdone" onClick={() => setTool(null)}>Done</button>
           </div>
         )}
-        {tool === "fx" && (
+        {tool === "ai" && (
+          <div className="aipanel">
+            <div className="aihead">
+              <b>✨ AI Image Edit (Upload + Prompt)</b>
+              <button type="button" className="fxdone" onClick={() => setTool(null)}>Done</button>
+            </div>
+            <div className="aiuploadrow">
+              <label className="aibtn">
+                📷 {isVideo ? "Nayi Image Chuno" : "Image Upload / Badlo"}
+                <input type="file" accept="image/*" hidden onChange={e => {
+                  const f = e.target.files && e.target.files[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  setCurFile(f);
+                  setAiNote("Image loaded: " + f.name + " — ab prompt likh kar Apply dabayein");
+                }} />
+              </label>
+              {aiFileInput && <span className="ainote">{aiFileInput}</span>}
+            </div>
+            <div className="aipresets">
+              {AI_PRESETS.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={"aipill" + (filter === p.filter ? " on" : "")}
+                  onClick={() => applyPreset(p)}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+            <div className="aipromptrow">
+              <input
+                value={aiPrompt}
+                maxLength={160}
+                placeholder='Prompt likho (jaise "neon glow", "sunset warm", "text: Royal Vibe")…'
+                onChange={e => setAiPrompt(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && (async () => {
+                  applyPromptEdit();
+                  if (!isVideo && curFile && curFile.type && curFile.type.startsWith("image/")) {
+                    const edited = await applyAiPromptToImageFile(curFile, aiPrompt);
+                    setCurFile(edited);
+                  }
+                })()}
+              />
+              <button type="button" onClick={async () => {
+                applyPromptEdit();
+                if (!isVideo && curFile && curFile.type && curFile.type.startsWith("image/")) {
+                  const edited = await applyAiPromptToImageFile(curFile, aiPrompt);
+                  setCurFile(edited);
+                  setAiNote(n => (n ? n + " • Image AI rendered" : "Image AI rendered"));
+                }
+              }}>Apply</button>
+            </div>
+            {aiNote && <div className="ainote">{aiNote}</div>}
+          </div>
+        )}
+        {tool === "template" && (
+          <div className="aipanel">
+            <div className="aihead">
+              <b>▣ Template Chuno ({kind.toUpperCase()})</b>
+              <button type="button" className="fxdone" onClick={() => setTool(null)}>Done</button>
+            </div>
+            <div className="aipresets">
+              {TEMPLATES.map(tp => (
+                <button
+                  key={tp.id}
+                  type="button"
+                  className={"aipill" + (template === tp.id ? " on" : "")}
+                  onClick={() => {
+                    setTemplate(tp.id === "none" ? "" : tp.id);
+                    setFilter(tp.filter);
+                    setAdj(tp.adj);
+                    setTextStyle(tp.textStyle);
+                  }}
+                >
+                  {tp.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {tool === "poll" && (
+          <div className="aipanel">
+            <div className="aihead">
+              <b>📊 Question & Poll Options</b>
+              <button type="button" className="fxdone" onClick={() => setTool(null)}>Done</button>
+            </div>
+            <input value={pollQ} maxLength={120} placeholder="Sawal likho (jaise: Kaunsa look best hai?)…" onChange={e => setPollQ(e.target.value)} />
+            <div className="pollopts-grid">
+              <input value={pollOpt1} maxLength={50} placeholder="Option 1" onChange={e => setPollOpt1(e.target.value)} />
+              <input value={pollOpt2} maxLength={50} placeholder="Option 2" onChange={e => setPollOpt2(e.target.value)} />
+              <input value={pollOpt3} maxLength={50} placeholder="Option 3 (optional)" onChange={e => setPollOpt3(e.target.value)} />
+            </div>
+          </div>
+        )}
+        {tool === "location" && (
+          <div className="aipanel">
+            <div className="aihead">
+              <b>📍 Location Search & Set</b>
+              <button type="button" className="fxdone" onClick={() => setTool(null)}>Done</button>
+            </div>
+            <div className="aipromptrow">
+              <input value={locQuery} maxLength={80} placeholder="Location search ya likho…" onChange={e => { setLocQuery(e.target.value); setLocation(e.target.value); }} />
+              {location && <button type="button" onClick={() => { setLocation(""); setLocQuery(""); }}>Clear</button>}
+            </div>
+            <div className="aipresets">
+              {PLACES_LIST.filter(pl => !locQuery.trim() || pl.toLowerCase().includes(locQuery.trim().toLowerCase())).map(pl => (
+                <button key={pl} type="button" className={"aipill" + (location === pl ? " on" : "")} onClick={() => { setLocation(pl); setLocQuery(pl); }}>
+                  {pl}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+                {tool === "fx" && (
           <div className="fxbar">
             <button className="fxdone" onClick={() => setTool(null)}>Done</button>
             <div className="fxrow">
@@ -562,19 +951,19 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
             {merr && <p className="err">{merr}</p>}
             <div className="mlist">
               {(mlist || []).map(t => {
-                const sel = music && music.url === t.audio;
+                const sel = music && music.id === t.id;
                 return (
                   <div key={t.id} className="mrow">
                     <img src={t.image} alt="" />
                     <div className="grow"><b>{t.name}</b><small>{t.artist}</small></div>
-                    <button onClick={() => setPrev(prev === t.audio ? "" : t.audio)}>{prev === t.audio ? "⏸" : "▶"}</button>
-                    <button className={sel ? "sel" : ""} onClick={() => { setMusic(sel ? null : { url: t.audio, name: t.name, artist: t.artist }); setPrev(""); }}>{sel ? "✓" : "Use"}</button>
+                    <button onClick={() => setPrev(prev === t.id ? "" : t.id)}>{prev === t.id ? "⏸" : "▶"}</button>
+                    <button className={sel ? "sel" : ""} onClick={() => { setMusic(sel ? null : { id: t.id, url: t.audio, name: t.name, artist: t.artist }); setPrev(""); }}>{sel ? "✓" : "Use"}</button>
                   </div>
                 );
               })}
               {mlist && !mlist.length && !merr && <p className="muted small">Kuch nahi mila.</p>}
             </div>
-            {prev && <audio src={prev} autoPlay onEnded={() => setPrev("")} />}
+            {prev && <audio src={resolveAudioSrc((mlist || []).find(x => x.id === prev)?.audio, prev)} autoPlay onEnded={() => setPrev("")} />}
           </div>
         )}
       </div>
@@ -630,12 +1019,12 @@ function Create({ session, done, toSettings }) {
   const Big = ({ cls, ic, lb, onClick }) => <button className={"cbig " + cls} onClick={onClick}><span>{ic}</span><b>{lb}</b></button>;
   const Small = t => <button key={t.lb} className="csmall" onClick={() => useTool(t)}>{t.isNew && <em>New</em>}<span>{t.ic}</span><b>{t.lb}</b></button>;
   const CREATE_TOOLS = [
-    { lb: "AI Edit", ic: "✨", key: "fx", isNew: 1 }, { lb: "Music", ic: "♫", key: "music" }, { lb: "Templates", ic: "▣", key: "fx" },
-    { lb: "Poll", ic: "▮▮", key: "text" }, { lb: "Questions", ic: "?", key: "text" }, { lb: "GIF", ic: "GIF", key: "sticker" }, { lb: "Link", ic: "🔗", key: "text" }
+    { lb: "AI Edit", ic: "✨", key: "ai", isNew: 1 }, { lb: "Music", ic: "♫", key: "music" }, { lb: "Templates", ic: "▣", key: "template" },
+    { lb: "Poll", ic: "▮▮", key: "poll" }, { lb: "Questions", ic: "?", key: "poll" }, { lb: "GIF", ic: "GIF", key: "sticker" }, { lb: "Link", ic: "🔗", key: "text" }
   ];
   const MORE_TOOLS = [
-    { lb: "Text", ic: "Aa", key: "text" }, { lb: "Stickers", ic: "☺", key: "sticker" }, { lb: "Mention", ic: "@", key: "mention", only: "story" },
-    { lb: "Location", ic: "⌖", key: "text" }, { lb: "Draw", ic: "✎", key: "draw", only: "story" }, { lb: "Frame", ic: "▨", key: "adjust" }, { lb: "Add yours", ic: "◎", key: "text" }
+    { lb: "Text", ic: "Aa", key: "text" }, { lb: "Stickers", ic: "☺", key: "sticker" }, { lb: "Mention", ic: "@", key: "mention" },
+    { lb: "Location", ic: "📍", key: "location" }, { lb: "Draw", ic: "✎", key: "draw", only: "story" }, { lb: "Frame", ic: "▨", key: "template" }, { lb: "Add yours", ic: "◎", key: "poll" }
   ];
   const label = mode === "story" ? "Story" : mode === "reel" ? "Reel" : "Post";
   return (
@@ -1407,7 +1796,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
   );
   if (page === "about") return (
     <Page title="About">
-      <div className="item"><span>Blue Premium</span><b>v18</b></div>
+      <div className="item"><span>Blue Premium</span><b>v18.2</b></div>
     </Page>
   );
 
