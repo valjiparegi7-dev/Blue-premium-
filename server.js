@@ -135,77 +135,102 @@ app.get('/api/music/search', async (req, res) => {
   }
 });
 
-// Blue AI route (Groq API + safe fallback — har message ka jawab)
+// Blue AI route (Groq API) — app jo bhi format bheje (prompt / message / messages[] / history), sab chalega
+const SYSTEM_PROMPT =
+  'Tum Blue AI ho — Blue Premium app ka helpful assistant. User ne jo poocha hai uska seedha, specific aur clear jawab do. ' +
+  'Sirf greeting (Namaste) kabhi mat do. User jis bhasha mein likhe (Hindi, Hinglish ya English) usi mein jawab do. Jawab chhota aur kaam ka rakho.';
+
+const textOf = (m) => {
+  if (m == null) return '';
+  if (typeof m === 'string') return m;
+  const v = m.content ?? m.text ?? m.message ?? m.msg ?? m.prompt ?? '';
+  if (Array.isArray(v)) return v.map((x) => (typeof x === 'string' ? x : x?.text || '')).join(' ');
+  return String(v);
+};
+
+const roleOf = (m) => {
+  const r = String(m?.role ?? m?.from ?? m?.sender ?? m?.author ?? '').toLowerCase();
+  return ['assistant', 'ai', 'bot', 'blue ai', 'blueai', 'model'].includes(r) ? 'assistant' : 'user';
+};
+
+function readChat(body) {
+  if (typeof body === 'string') {
+    try { return readChat(JSON.parse(body)); } catch { return body.trim() ? [{ role: 'user', content: body.trim() }] : []; }
+  }
+  if (!body || typeof body !== 'object') return [];
+
+  const list = [body.messages, body.history, body.conversation, body.chat].find(Array.isArray);
+  let out = [];
+  if (list) {
+    out = list
+      .map((m) => ({ role: roleOf(m), content: textOf(m).trim().slice(0, 4000) }))
+      .filter((m) => m.content);
+  }
+
+  const single = textOf(
+    body.prompt ?? body.message ?? body.text ?? body.input ?? body.question ?? body.query ?? body.content ?? body.msg ?? ''
+  ).trim();
+  // Alag se aaya naya message list ke aakhri user message se alag ho to use jodo
+  if (single && !(out.length && out[out.length - 1].role === 'user' && out[out.length - 1].content === single)) {
+    out.push({ role: 'user', content: single.slice(0, 4000) });
+  }
+
+  // Aakhri 20 messages, same role ke lagataar messages merge, pehla message user ka
+  const merged = [];
+  for (const m of out.slice(-20)) {
+    if (merged.length && merged[merged.length - 1].role === m.role) merged[merged.length - 1].content += '\n' + m.content;
+    else merged.push({ ...m });
+  }
+  while (merged.length && merged[0].role !== 'user') merged.shift();
+  return merged;
+}
+
 app.post('/api/ai', async (req, res) => {
   try {
-    const body = req.body;
-    let rawPrompt = '';
-
-    if (typeof body === 'string') {
-      rawPrompt = body;
-    } else if (body && typeof body === 'object') {
-      rawPrompt =
-        body.prompt ??
-        body.message ??
-        body.text ??
-        body.input ??
-        body.question ??
-        body.query ??
-        body.content ??
-        body.msg ??
-        '';
+    const chat = readChat(req.body);
+    if (!chat.length || chat[chat.length - 1].role !== 'user') {
+      console.warn('AI: user ka message nahi mila. Body keys:', Object.keys(req.body || {}));
+      return res.json({ reply: 'Kuch likhiye, phir main jawab dunga.' });
     }
-
-    const prompt = String(rawPrompt).trim() || 'Hello';
 
     const groqKey = (process.env.GROQ_API_KEY || '').trim();
     const groqModel = (process.env.GROQ_MODEL || 'openai/gpt-oss-20b').trim();
+    const groqUrl = (process.env.GROQ_API_URL || 'https://api.groq.com/openai/v1/chat/completions').trim();
 
     if (!groqKey) {
-      return res.json({
-        reply: 'AI abhi setup nahi hua hai (Render par GROQ_API_KEY add karein).'
-      });
+      return res.json({ reply: 'AI abhi setup nahi hua hai (Render par GROQ_API_KEY add karein).' });
     }
 
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: groqModel,
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Tum Blue AI ho — ek helpful Hindi/Hinglish assistant. User ke har message ka seedha, clear aur helpful jawab do.'
-          },
-          { role: 'user', content: prompt }
-        ],
-        temperature: 0.7,
-        max_tokens: 800
-      })
-    });
+    const payload = {
+      model: groqModel,
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...chat],
+      temperature: 0.7,
+      // Reasoning model (gpt-oss) soch-vichar mein tokens kharch karta hai, isliye limit badi rakhi hai
+      max_tokens: 2000
+    };
+    if (groqModel.includes('gpt-oss')) payload.reasoning_effort = 'low';
 
-    const data = await response.json();
+    const response = await fetch(groqUrl, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${groqKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
       console.error('Groq AI error:', response.status, JSON.stringify(data));
-      return res.json({
-        reply: 'Blue AI abhi busy hai, thodi der baad dubara try karein.'
-      });
+      return res.json({ reply: 'Blue AI abhi busy hai, thodi der baad dubara try karein.' });
     }
 
-    const reply =
-      data?.choices?.[0]?.message?.content?.trim() ||
-      'Namaste! Main Blue AI hoon, bataiye main aapki kya madad kar sakta hoon?';
+    const reply = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (!reply) {
+      console.error('Groq ne khaali jawab diya:', JSON.stringify(data).slice(0, 500));
+      return res.json({ reply: 'Is sawal ka jawab nahi ban paaya, ek baar dobara poochhiye.' });
+    }
     return res.json({ reply });
   } catch (err) {
     console.error('AI route error:', err);
-    return res.json({
-      reply: 'Network error aaya hai, kripya thodi der baad try karein.'
-    });
+    return res.json({ reply: 'Network error aaya hai, kripya thodi der baad try karein.' });
   }
 });
 
