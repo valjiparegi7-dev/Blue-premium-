@@ -336,11 +336,13 @@ const mutualOf = async me => {
 app.post("/api/story/create", auth, h(async (req, res) => {
   const b = req.body;
   if (!okUrl(b.url)) return res.status(400).json({ error: "Media link sahi nahi hai" });
+  const draw = typeof b.draw === "string" && b.draw.length < 150000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(b.draw) ? b.draw : "";
   await store.put("stories", newId(), {
     user: req.user, type: b.type === "video" ? "video" : "image", url: b.url,
     filter: String(b.filter || "").slice(0, 20), text: String(b.text || "").slice(0, 120),
     sticker: String(b.sticker || "").slice(0, 16),
-    mention: cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20), t: Date.now()
+    mention: cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20),
+    caption: String(b.caption || "").slice(0, 120), draw, audience: b.audience === "close" ? "close" : "all", t: Date.now()
   });
   res.json({ ok: true });
 }));
@@ -350,7 +352,8 @@ app.post("/api/story/feed", auth, h(async (req, res) => {
   const users = [req.user, ...(await mutualOf(req.user))];
   const groups = [];
   for (const u of users) {
-    const items = (await store.find("stories", { user: u })).filter(x => x.t > since).sort((a, b) => a.t - b.t)
+    const closeOk = u === req.user || (await store.find("close", { from: u, to: req.user })).length > 0;
+    const items = (await store.find("stories", { user: u })).filter(x => x.t > since && (x.audience !== "close" || closeOk)).sort((a, b) => a.t - b.t)
       .map(({ _id, user, ...rest }) => ({ id: _id, ...rest }));
     if (items.length) groups.push({ username: u, items });
   }
@@ -469,11 +472,27 @@ app.post("/api/story/user", auth, h(async (req, res) => {
   const u = cleanUser(req.body.username);
   if (!USERNAME_RE.test(u) || (u !== req.user && !(await mutualOf(req.user)).includes(u))) return res.json({ group: null });
   const since = Date.now() - 24 * 3600 * 1000;
-  const items = (await store.find("stories", { user: u })).filter(x => x.t > since).sort((a, b) => a.t - b.t)
+  const closeOk = u === req.user || (await store.find("close", { from: u, to: req.user })).length > 0;
+  const items = (await store.find("stories", { user: u })).filter(x => x.t > since && (x.audience !== "close" || closeOk)).sort((a, b) => a.t - b.t)
     .map(({ _id, user, ...rest }) => ({ id: _id, ...rest }));
   if (!items.length) return res.json({ group: null });
   const v = await store.photoVers([u]);
   res.json({ group: { username: u, photoVer: v[u], items } });
+}));
+
+app.post("/api/close/list", auth, h(async (req, res) => {
+  const friends = await mutualOf(req.user);
+  const on = new Set((await store.find("close", { from: req.user })).map(c => c.to));
+  const v = await store.photoVers(friends);
+  res.json({ users: friends.map(u => ({ username: u, photoVer: v[u], close: on.has(u) })) });
+}));
+
+app.post("/api/close/set", auth, h(async (req, res) => {
+  const u = cleanUser(req.body.user);
+  if (!(await validTarget(req.user, u))) return res.status(400).json({ error: "Galat user" });
+  if (req.body.on) await store.put("close", req.user + ">" + u, { from: req.user, to: u });
+  else await store.del("close", req.user + ">" + u);
+  res.json({ ok: true });
 }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, db: store.kind }));
