@@ -217,3 +217,22 @@ button.srow.danger{color:#d9534f;font-weight:600;padding-left:58px}
 .nav button{position:relative}
 u.badge{position:absolute;top:2px;right:4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ff3b30;color:#fff;font-size:.68rem;font-weight:700;text-decoration:none;display:grid;place-items:center;font-style:normal}
 .row .nt{white-space:normal;color:var(--ink)}
+
+/* v12: CapCut-style editing, music, posts */
+.sfx.post>img{object-fit:contain}
+.mchip{position:absolute;top:10px;right:10px;max-width:60%;background:rgba(0,0,0,.6);color:#fff;padding:3px 10px;border-radius:12px;font-size:.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmedia{position:relative}.rmedia img{width:100%;display:block}
+.rmedia .stext{bottom:12%}.rmedia .ssticker{top:12%}
+button.mplay{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.65);color:#fff;border-radius:18px;padding:6px 12px}
+.adjpanel,.musicpanel{position:absolute;left:0;right:0;bottom:0;background:rgba(15,15,18,.96);color:#fff;padding:14px;border-radius:20px 20px 0 0;display:flex;flex-direction:column;gap:10px}
+.adjpanel label{display:grid;grid-template-columns:90px 40px 1fr;align-items:center;gap:8px;font-size:.9rem}
+.adjpanel input[type=range]{padding:0;background:none;border:0}
+.rowbtn{display:flex;gap:8px;justify-content:flex-end}.rowbtn button{background:#fff;color:#000;border-radius:20px;padding:8px 18px}
+.musicpanel{max-height:62%}
+.mhead{display:flex;gap:6px}.mhead input{flex:1;background:#222;color:#fff;border-color:#333}.mhead button{background:#fff;color:#000;border-radius:18px;padding:8px 12px;flex:none}
+.mlist{overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.mrow{display:flex;align-items:center;gap:10px}.mrow img{width:44px;height:44px;border-radius:8px;object-fit:cover;background:#333}
+.mrow b,.mrow small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mrow small{color:#aaa}
+.mrow button{background:#2a2a2e;color:#fff;border-radius:16px;padding:8px 12px;flex:none}.mrow button.sel{background:var(--mine)}
+button.nextbtn{margin-left:auto;background:#3d5afe;border-radius:24px;padding:14px 28px;font-size:1rem}
+.details{position:fixed;inset:0;background:#fff;z-index:50;overflow-y:auto}
