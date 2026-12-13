@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+app.use(express.text({ limit: '2mb' }));
 
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = (process.env.MONGO_URI || process.env.MONGODB_URI || '').trim();
@@ -134,13 +135,28 @@ app.get('/api/music/search', async (req, res) => {
   }
 });
 
-// Blue AI route (Groq API + safe fallback)
+// Blue AI route (Groq API + safe fallback — har message ka jawab)
 app.post('/api/ai', async (req, res) => {
   try {
-    const prompt = String(req.body?.prompt || req.body?.message || '').trim();
-    if (!prompt) {
-      return res.status(400).json({ error: 'Prompt zaroori hai' });
+    const body = req.body;
+    let rawPrompt = '';
+
+    if (typeof body === 'string') {
+      rawPrompt = body;
+    } else if (body && typeof body === 'object') {
+      rawPrompt =
+        body.prompt ??
+        body.message ??
+        body.text ??
+        body.input ??
+        body.question ??
+        body.query ??
+        body.content ??
+        body.msg ??
+        '';
     }
+
+    const prompt = String(rawPrompt).trim() || 'Hello';
 
     const groqKey = (process.env.GROQ_API_KEY || '').trim();
     const groqModel = (process.env.GROQ_MODEL || 'openai/gpt-oss-20b').trim();
@@ -162,7 +178,8 @@ app.post('/api/ai', async (req, res) => {
         messages: [
           {
             role: 'system',
-            content: 'Tum Blue AI ho — ek helpful Hindi/Hinglish assistant. Seedha aur clear jawab do.'
+            content:
+              'Tum Blue AI ho — ek helpful Hindi/Hinglish assistant. User ke har message ka seedha, clear aur helpful jawab do.'
           },
           { role: 'user', content: prompt }
         ],
@@ -180,7 +197,9 @@ app.post('/api/ai', async (req, res) => {
       });
     }
 
-    const reply = data?.choices?.[0]?.message?.content?.trim() || 'Jawab nahi mil paaya.';
+    const reply =
+      data?.choices?.[0]?.message?.content?.trim() ||
+      'Namaste! Main Blue AI hoon, bataiye main aapki kya madad kar sakta hoon?';
     return res.json({ reply });
   } catch (err) {
     console.error('AI route error:', err);
