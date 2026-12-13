@@ -608,6 +608,113 @@ app.post("/api/follow/list", auth, h(async (req, res) => {
   res.json({ users: shown.map(n => ({ username: n, photoVer: v[n], iFollow: mine.has(n), isMe: n === req.user })) });
 }));
 
+// ---------- AI assistant ----------
+// ANTHROPIC_API_KEY set karo (Render > Environment). Model badalna ho to AI_MODEL set karo.
+const AI_SYSTEM = `Tum "Blue AI" ho, Blue Premium social/chat app ke andar ka AI assistant.
+Kaam: user ke sawalon ka seedha, sahi aur chhota jawab dena. App ke baare mein aur general sawal dono.
+Bhasha: user jis bhasha mein likhe (Hindi, Hinglish, English, Gujarati) usi mein jawab do.
+Blue Premium app ki jaankari: + dabakar Story / Reel / Post banate hain. Story 24 ghante baad hat jaati hai. Reel max 60 second ki. Editor mein text, stickers, effects, music, trim, mention (story), draw (story) hain. Close friends story sirf chune hue logon ko dikhti hai. Profile se Edit profile, Share profile. Settings mein Account, Account privacy (private account, story audience), Close friends, Blocked, Messages (sirf follow kiye logon se), Activity status, Sharing, Like and view counts, Language (English/Hindi/Gujarati), Download your information, Accessibility, Help, Privacy Center hain. Kisi ko block karne ke liye uski profile kholo. Chat mein photo, stickers, voice call aur video call bhej/kar sakte hain.
+Agar kuch pata na ho ya app mein wo feature na ho to saaf bolo, andaaza mat lagao. Medical, legal ya paise ke sawal mein sirf general jaankari do aur expert se milne ko kaho. Gair-kanooni ya nuksaandeh cheezon mein madad mat karo.`;
+const aiHits = new Map();
+app.post("/api/ai", auth, h(async (req, res) => {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return res.status(503).json({ error: "AI abhi setup nahi hua hai (server par ANTHROPIC_API_KEY chahiye)" });
+  const now = Date.now(), hits = (aiHits.get(req.user) || []).filter(t => now - t < 60000);
+  if (hits.length >= 15) return res.status(429).json({ error: "Thoda ruko, ek minute mein bahut sawal ho gaye" });
+  hits.push(now); aiHits.set(req.user, hits);
+  const raw = Array.isArray(req.body.messages) ? req.body.messages.slice(-20) : [];
+  let msgs = raw.map(m => ({ role: m && m.role === "assistant" ? "assistant" : "user", content: String((m && m.content) || "").slice(0, 2000) })).filter(m => m.content.trim());
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
+  const merged = [];
+  for (const m of msgs) { const l = merged[merged.length - 1]; if (l && l.role === m.role) l.content += "\n" + m.content; else merged.push({ ...m }); }
+  if (!merged.length || merged[merged.length - 1].role !== "user") return res.status(400).json({ error: "Sawal likho" });
+  let r;
+  try {
+    r = await fetch((process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com") + "/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: process.env.AI_MODEL || "claude-haiku-5-5", max_tokens: 800, system: AI_SYSTEM, messages: merged }),
+      signal: AbortSignal.timeout(40000)
+    });
+  } catch { return res.status(504).json({ error: "AI se jawab nahi mila, dobara try karo" }); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { console.error("AI error", r.status, d && d.error); return res.status(502).json({ error: "AI abhi jawab nahi de paaya, thodi der baad try karo" }); }
+  const reply = (d.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").trim();
+  res.json({ reply: reply || "Maaf kijiye, jawab nahi bana. Dobara poochho." });
+}));
+
+// ---------- Voice / video calls (WebRTC signaling, memory mein) ----------
+const calls = new Map();
+const RING_MS = 45000;
+function callOf(user) { for (const c of calls.values()) if (c.state !== "ended" && (c.from === user || c.to === user)) return c; return null; }
+function tickCall(c) { if (c.state === "ringing" && Date.now() - c.t > RING_MS) { c.state = "ended"; c.why = "noanswer"; c.endT = Date.now(); } return c; }
+setInterval(() => { const n = Date.now(); for (const [id, c] of calls) if ((c.state === "ended" && n - (c.endT || c.t) > 60000) || n - c.t > 6 * 3600 * 1000) calls.delete(id); }, 30000).unref();
+
+app.post("/api/call/config", auth, h(async (req, res) => {
+  const iceServers = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+  if (process.env.TURN_URL) iceServers.push({ urls: process.env.TURN_URL.split(","), username: process.env.TURN_USER || "", credential: process.env.TURN_PASS || "" });
+  res.json({ iceServers });
+}));
+
+app.post("/api/call/start", auth, h(async (req, res) => {
+  const to = String(req.body.to || "").toLowerCase();
+  if (to === req.user || !USERNAME_RE.test(to) || !(await store.getUser(to))) return res.status(404).json({ error: "Ye user nahi mila" });
+  if (await isBlocked(req.user, to) || await isBlocked(to, req.user)) return res.status(403).json({ error: "Aap is user ko call nahi kar sakte" });
+  const tdoc = await store.getUser(to);
+  if (tdoc && tdoc.dmOnly && !(await store.find("follows", { from: to, to: req.user })).length)
+    return res.status(403).json({ error: "Ye user sirf unhi se baat karta hai jinhe wo follow karta hai" });
+  const o = req.body.offer;
+  if (!o || o.type !== "offer" || typeof o.sdp !== "string" || o.sdp.length > 20000) return res.status(400).json({ error: "Call shuru nahi ho paayi" });
+  for (const u of [req.user, to]) { const c = callOf(u); if (c && tickCall(c).state !== "ended") return res.status(409).json({ error: u === req.user ? "Aap pehle se call par ho" : "Wo abhi doosri call par hai" }); }
+  const id = crypto.randomBytes(8).toString("hex");
+  calls.set(id, { id, from: req.user, to, video: !!req.body.video, offer: { type: "offer", sdp: o.sdp }, answer: null, state: "ringing", t: Date.now(), cf: [], ct: [] });
+  res.json({ id });
+}));
+
+app.post("/api/call/poll", auth, h(async (req, res) => {
+  const id = String(req.body.id || "");
+  if (id) {
+    const c = calls.get(id);
+    if (!c || (c.from !== req.user && c.to !== req.user)) return res.json({ call: { state: "ended" }, cands: [] });
+    tickCall(c);
+    const theirs = c.from === req.user ? c.ct : c.cf, since = Math.max(0, Number(req.body.since) || 0);
+    return res.json({ call: { state: c.state, answer: c.from === req.user ? c.answer : null, why: c.why || "" }, cands: theirs.slice(since) });
+  }
+  for (const c of calls.values()) {
+    if (c.to === req.user && tickCall(c).state === "ringing") {
+      const v = await store.photoVers([c.from]);
+      return res.json({ incoming: { id: c.id, from: c.from, video: c.video, offer: c.offer, cands: c.cf, photoVer: v[c.from] } });
+    }
+  }
+  res.json({ incoming: null });
+}));
+
+app.post("/api/call/answer", auth, h(async (req, res) => {
+  const c = calls.get(String(req.body.id || ""));
+  const a = req.body.answer;
+  if (!c || c.to !== req.user || tickCall(c).state !== "ringing") return res.status(404).json({ error: "Call khatam ho chuki hai" });
+  if (!a || a.type !== "answer" || typeof a.sdp !== "string" || a.sdp.length > 20000) return res.status(400).json({ error: "Call jud nahi paayi" });
+  c.answer = { type: "answer", sdp: a.sdp }; c.state = "active";
+  res.json({ ok: true });
+}));
+
+app.post("/api/call/ice", auth, h(async (req, res) => {
+  const c = calls.get(String(req.body.id || ""));
+  if (!c || c.state === "ended" || (c.from !== req.user && c.to !== req.user)) return res.json({ ok: false });
+  const cand = req.body.c;
+  if (cand && typeof cand === "object" && JSON.stringify(cand).length < 2000) (c.from === req.user ? c.cf : c.ct).push(cand);
+  res.json({ ok: true });
+}));
+
+app.post("/api/call/end", auth, h(async (req, res) => {
+  const c = calls.get(String(req.body.id || ""));
+  if (c && (c.from === req.user || c.to === req.user) && c.state !== "ended") {
+    c.why = c.state === "ringing" ? (c.to === req.user ? "declined" : "cancelled") : "hangup";
+    c.state = "ended"; c.endT = Date.now();
+  }
+  res.json({ ok: true });
+}));
+
 app.get("/api/health", (req, res) => res.json({ ok: true, db: store.kind }));
 
 app.use("/api", (err, req, res, next) => {
