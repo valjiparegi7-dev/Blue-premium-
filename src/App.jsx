@@ -579,7 +579,48 @@ const COLORS = ["#ffffff", "#000000", "#ff3b30", "#ffcc00", "#34c759", "#0a84ff"
 const ADJ0 = [100, 100, 100, 0];
 const SLIDERS = [["Brightness", 0, 50, 150], ["Contrast", 1, 50, 150], ["Saturation", 2, 0, 200], ["Warmth", 3, 0, 60]];
 
-function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool, initAud }) {
+// ---------- Music library (Create screen aur editor dono mein) ----------
+function MusicPicker({ token, selected, onSelect, onClose, full }) {
+  const [mq, setMq] = useState("");
+  const [list, setList] = useState(null);
+  const [err, setErr] = useState("");
+  const [prev, setPrev] = useState("");
+  async function search(q) {
+    setErr("");
+    try { setList((await call("/music/search", { q }, token)).tracks); } catch (e) { setErr(e.message); setList([]); }
+  }
+  useEffect(() => { search(""); }, []);
+  return (
+    <div className={"musicpanel" + (full ? " full" : "")}>
+      <div className="mhead">
+        <input value={mq} placeholder="Gaana ya artist search karo…" autoFocus={!!full}
+          onChange={e => setMq(e.target.value)} onKeyDown={e => e.key === "Enter" && search(mq)} />
+        <button onClick={() => search(mq)}>Search</button>
+        <button onClick={() => { setPrev(""); onClose(); }}>{full ? "✕" : "Done"}</button>
+      </div>
+      {full && <p className="muted small mnote">Music library se gaana chuno, phir apni photo/video chunna hoga.</p>}
+      {err && <p className="err">{err}</p>}
+      <div className="mlist">
+        {list === null && !err && <p className="muted small">Music library load ho rahi hai…</p>}
+        {(list || []).map(t => {
+          const sel = selected && selected.id === t.id;
+          return (
+            <div key={t.id} className="mrow">
+              {t.image ? <img src={t.image} alt="" /> : <span className="mph">🎵</span>}
+              <div className="grow"><b>{t.name}</b><small>{t.artist}</small></div>
+              <button onClick={() => setPrev(prev === t.id ? "" : t.id)} aria-label="Preview">{prev === t.id ? "⏸" : "▶"}</button>
+              <button className={sel ? "sel" : ""} onClick={() => { setPrev(""); onSelect(sel ? null : { id: t.id, url: t.audio, name: t.name, artist: t.artist }); }}>{sel ? "✓" : "Use"}</button>
+            </div>
+          );
+        })}
+        {list && !list.length && !err && <p className="muted small">Kuch nahi mila.</p>}
+      </div>
+      {prev && <audio src={resolveAudioSrc((list || []).find(x => x.id === prev)?.audio, prev)} autoPlay onEnded={() => setPrev("")} />}
+    </div>
+  );
+}
+
+function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool, initAud, initMusic }) {
   const story = kind === "story";
   const [curFile, setCurFile] = useState(file);
   const [src, setSrc] = useState(() => URL.createObjectURL(file));
@@ -595,7 +636,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   const [caption, setCaption] = useState("");
   const [filter, setFilter] = useState("Normal");
   const [adj, setAdj] = useState(ADJ0);
-  const [music, setMusic] = useState(null);
+  const [music, setMusic] = useState(initMusic || null);
   const [vdur, setVdur] = useState(0);
   const [trim, setTrim] = useState(null);
   const [aud, setAud] = useState(initAud || "all");
@@ -603,10 +644,6 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   const [step, setStep] = useState("edit");
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
-  const [mq, setMq] = useState("");
-  const [mlist, setMlist] = useState(null);
-  const [merr, setMerr] = useState("");
-  const [prev, setPrev] = useState("");
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiNote, setAiNote] = useState("");
   const [aiFileInput, setAiFileInput] = useState(null);
@@ -636,11 +673,6 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   const move = e => { if (!cur.current) return; cur.current.p.push(pos(e)); redraw(); };
   const up = () => { cur.current = null; };
 
-  async function searchMusic(q) {
-    setMerr("");
-    try { setMlist((await call("/music/search", { q }, token)).tracks); } catch (e) { setMerr(e.message); setMlist([]); }
-  }
-  useEffect(() => { if (tool === "music" && !mlist) searchMusic(""); }, [tool]);
   useEffect(() => {
     if (tool !== "mention") return;
     let active = true;
@@ -730,7 +762,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
               </div>
             </div>
           )}
-          {music && <div className="mchip">🎵 {music.name}</div>}
+          {music && <div className="mchip emchip">🎵 {music.name}</div>}
           {story && <canvas ref={cv} width="360" height="640" className={"dcv" + (tool === "draw" ? " on" : "")}
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
           {story && tool !== "fx" && tool !== "draw" && tool !== "adjust" && tool !== "music" && tool !== "trim" && (
@@ -941,31 +973,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
             <div className="rowbtn"><button onClick={() => setTool(null)}>Done</button></div>
           </div>
         )}
-        {tool === "music" && (
-          <div className="musicpanel">
-            <div className="mhead">
-              <input value={mq} placeholder="Gaana ya artist search karo…" onChange={e => setMq(e.target.value)} onKeyDown={e => e.key === "Enter" && searchMusic(mq)} />
-              <button onClick={() => searchMusic(mq)}>Search</button>
-              <button onClick={() => { setPrev(""); setTool(null); }}>Done</button>
-            </div>
-            {merr && <p className="err">{merr}</p>}
-            <div className="mlist">
-              {(mlist || []).map(t => {
-                const sel = music && music.id === t.id;
-                return (
-                  <div key={t.id} className="mrow">
-                    <img src={t.image} alt="" />
-                    <div className="grow"><b>{t.name}</b><small>{t.artist}</small></div>
-                    <button onClick={() => setPrev(prev === t.id ? "" : t.id)}>{prev === t.id ? "⏸" : "▶"}</button>
-                    <button className={sel ? "sel" : ""} onClick={() => { setMusic(sel ? null : { id: t.id, url: t.audio, name: t.name, artist: t.artist }); setPrev(""); }}>{sel ? "✓" : "Use"}</button>
-                  </div>
-                );
-              })}
-              {mlist && !mlist.length && !merr && <p className="muted small">Kuch nahi mila.</p>}
-            </div>
-            {prev && <audio src={resolveAudioSrc((mlist || []).find(x => x.id === prev)?.audio, prev)} autoPlay onEnded={() => setPrev("")} />}
-          </div>
-        )}
+        {tool === "music" && <MusicPicker token={token} selected={music} onSelect={setMusic} onClose={() => setTool(null)} />}
       </div>
       {err && <div className="err pad">{err}</div>}
       <div className="ebar">
@@ -986,6 +994,8 @@ function Create({ session, done, toSettings }) {
   const [sf, setSf] = useState(null);
   const [err, setErr] = useState("");
   const [aud, setAud] = useState("all");
+  const [showMusic, setShowMusic] = useState(false);
+  const [pickedMusic, setPickedMusic] = useState(null);
   const inp = useRef(null), want = useRef(null);
   const accGallery = mode === "story" ? "image/*,video/*" : mode === "reel" ? "video/*" : "image/*";
   function choose(accept, capture, tool) {
@@ -1005,6 +1015,7 @@ function Create({ session, done, toSettings }) {
   }
   function useTool(t) {
     setErr("");
+    if (t.key === "music") return setShowMusic(true);
     if (t.only && t.only !== mode) {
       setMode(t.only);
       setErr(t.lb + " ke liye " + t.only.toUpperCase() + " mode select kiya gaya hai — media chuno");
@@ -1014,7 +1025,7 @@ function Create({ session, done, toSettings }) {
     choose(accGallery, null, t.key || "text");
   }
   if (sf) return <StoryEditor file={sf.file} isVideo={sf.isVideo} kind={mode} token={session.token} me={session.username}
-    initTool={sf.tool} initAud={mode === "story" ? aud : "all"} onClose={() => setSf(null)} onDone={() => { setSf(null); done(); }} />;
+    initTool={sf.tool} initMusic={pickedMusic} initAud={mode === "story" ? aud : "all"} onClose={() => setSf(null)} onDone={() => { setSf(null); done(); }} />;
 
   const Big = ({ cls, ic, lb, onClick }) => <button className={"cbig " + cls} onClick={onClick}><span>{ic}</span><b>{lb}</b></button>;
   const Small = t => <button key={t.lb} className="csmall" onClick={() => useTool(t)}>{t.isNew && <em>New</em>}<span>{t.ic}</span><b>{t.lb}</b></button>;
@@ -1051,6 +1062,12 @@ function Create({ session, done, toSettings }) {
       <h3 className="cs-h">More options</h3>
       <div className="cs-tools">{MORE_TOOLS.map(Small)}</div>
       <div className="cs-err">{err}</div>
+      {pickedMusic && <div className="cs-music">🎵 {pickedMusic.name} — {pickedMusic.artist}<button onClick={() => setPickedMusic(null)} aria-label="Gaana hatao">✕</button></div>}
+      {showMusic && <MusicPicker full token={session.token} selected={pickedMusic} onClose={() => setShowMusic(false)}
+        onSelect={m => {
+          setPickedMusic(m); setShowMusic(false);
+          if (m) { setErr(""); choose(accGallery); }  // gaana chunte hi photo/video chunne ko kahe
+        }} />}
       <div className="cs-bottom">
         {mode === "story" && (
           <button className={"cs-cf" + (aud === "close" ? " on" : "")} onClick={() => setAud(a => a === "close" ? "all" : "close")}>
