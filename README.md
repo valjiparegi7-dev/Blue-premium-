@@ -26,3 +26,9 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
 - ANTHROPIC_API_KEY -> optional paid alternative (GEMINI_API_KEY na ho tab chalta hai)
 - AI_MODEL          -> sirf Anthropic ke liye, default claude-haiku-5-5
 - TURN_URL, TURN_USER, TURN_PASS -> optional, strict network par call connect karne ke liye
+
+## v18.3 changes
+- AI ab Groq se bhi chalta hai. Order: GROQ_API_KEY -> GEMINI_API_KEY -> ANTHROPIC_API_KEY
+- GROQ_API_KEY     -> Groq ki key
+- GROQ_MODEL       -> optional, default openai/gpt-oss-20b
+- JAMENDO_ID ya JAMENDO_CLIENT_ID -> dono naam chalte hain (music library)
