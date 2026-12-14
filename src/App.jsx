@@ -443,6 +443,25 @@ function StoryViewer({ groups, start, token, onClose }) {
       setAiNote("Applied: " + applied.join(" • "));
     }
   }
+  async function runAiEdit() {
+    const isImg = !isVideo && curFile && curFile.type && curFile.type.startsWith("image/");
+    if (!isImg) return applyPromptEdit();           // video par sirf filter-style
+    if (!aiPrompt.trim() || aiBusy) return setAiNote("Pehle prompt likho");
+    setAiBusy(true); setAiNote("AI edit kar raha hai…");
+    try {
+      setCurFile(await aiEditFile(curFile, aiPrompt, token));
+      setAiNote("AI edit ho gaya ✓");
+    } catch (e) {
+      if (e.status === 503) {
+        applyPromptEdit();
+        setCurFile(await applyAiPromptToImageFile(curFile, aiPrompt));
+        setAiNote("AI key set nahi hai — sirf filter-style laga");
+      } else setAiNote(e.message);
+    }
+    setAiBusy(false);
+  }
+
+
 
   function next() {
     if (ii + 1 < g.items.length) setIi(ii + 1);
@@ -579,6 +598,109 @@ const COLORS = ["#ffffff", "#000000", "#ff3b30", "#ffcc00", "#34c759", "#0a84ff"
 const ADJ0 = [100, 100, 100, 0];
 const SLIDERS = [["Brightness", 0, 50, 150], ["Contrast", 1, 50, 150], ["Saturation", 2, 0, 200], ["Warmth", 3, 0, 60]];
 
+// ---------- AI image edit: photo + prompt -> nayi photo ----------
+function shrinkForAi(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1024 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      let out = c.toDataURL("image/jpeg", 0.85);
+      if (out.length > 600000) out = c.toDataURL("image/jpeg", 0.6);
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Ye photo khul nahi paayi")); };
+    img.src = url;
+  });
+}
+async function aiEditFile(file, prompt, token) {
+  const image = await shrinkForAi(file);
+  const d = await call("/ai/image", { image, prompt }, token);
+  const blob = await (await fetch(d.image)).blob();
+  return new File([blob], "ai-edit." + (blob.type.includes("png") ? "png" : "jpg"), { type: blob.type || "image/png" });
+}
+
+const AI_IDEAS = ["Background sunset wala karo", "Cartoon style me badlo", "Photo ko black & white karo", "Background blur karo", "Sunglasses laga do"];
+function AIStudio({ token, onClose, onUse }) {
+  const [orig, setOrig] = useState(null);
+  const [cur, setCur] = useState(null);
+  const [curUrl, setCurUrl] = useState("");
+  const [origUrl, setOrigUrl] = useState("");
+  const [showOrig, setShowOrig] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
+  const inp = useRef(null);
+  useEffect(() => { if (!orig) { setOrigUrl(""); return; } const u = URL.createObjectURL(orig); setOrigUrl(u); return () => URL.revokeObjectURL(u); }, [orig]);
+  useEffect(() => { if (!cur) { setCurUrl(""); return; } const u = URL.createObjectURL(cur); setCurUrl(u); return () => URL.revokeObjectURL(u); }, [cur]);
+  function pick(e) {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!f.type.startsWith("image/")) return setErr("AI edit ke liye photo chuno");
+    setErr(""); setNote(""); setOrig(f); setCur(f);
+  }
+  async function run() {
+    const q = prompt.trim();
+    if (!cur || !q || busy) return;
+    setBusy(true); setErr(""); setNote("");
+    try {
+      setCur(await aiEditFile(cur, q, token));
+      setNote("Ho gaya ✓ — pasand na aaye to dusra prompt likho (edit isi photo par chalega)");
+    } catch (e) {
+      if (e.status === 503) {
+        // Server par AI key nahi: purane tareeke se sirf filter-style lagao
+        setCur(await applyAiPromptToImageFile(cur, q));
+        setNote("AI key set nahi hai, isliye sirf filter-style laga");
+      } else setErr(e.message);
+    }
+    setBusy(false);
+  }
+  const shown = showOrig && origUrl ? origUrl : curUrl;
+  return (
+    <div className="aistudio">
+      <input ref={inp} type="file" accept="image/*" hidden onChange={pick} />
+      <div className="cs-head">
+        <button className="cs-round" onClick={onClose} aria-label="Band karo">✕</button>
+        <b>✨ AI Image Edit</b>
+        <span className="cs-round ghosted" />
+      </div>
+      <div className="ais-stage">
+        {shown ? (
+          <>
+            <img src={shown} alt="" />
+            {busy && <div className="ais-busy"><i /><i /><i /><span>AI edit kar raha hai…</span></div>}
+            {cur !== orig && <button className="ais-orig"
+              onPointerDown={() => setShowOrig(true)} onPointerUp={() => setShowOrig(false)} onPointerLeave={() => setShowOrig(false)}>Original dekho (dabaye rakho)</button>}
+          </>
+        ) : (
+          <button className="ais-pick" onClick={() => inp.current.click()}><span>📷</span><b>Photo chuno</b><small>Phir likho ki usme kya badalna hai</small></button>
+        )}
+      </div>
+      {cur && (
+        <div className="ais-ctl">
+          <div className="ais-ideas">{AI_IDEAS.map(i => <button key={i} onClick={() => setPrompt(i)}>{i}</button>)}</div>
+          <div className="ais-row">
+            <textarea rows={2} value={prompt} maxLength={300} disabled={busy} placeholder='Kya badalna hai? jaise "background me pahad aur badal laga do"'
+              onChange={e => setPrompt(e.target.value)} />
+            <button className="ais-go" disabled={busy || !prompt.trim()} onClick={run}>{busy ? "…" : "✨ Edit"}</button>
+          </div>
+          {err && <div className="err">{err}</div>}
+          {note && !err && <div className="ainote">{note}</div>}
+          <div className="ais-acts">
+            <button disabled={busy} onClick={() => inp.current.click()}>📷 Doosri photo</button>
+            {cur !== orig && <button disabled={busy} onClick={() => { setCur(orig); setNote(""); }}>↺ Original</button>}
+            <button className="ais-use" disabled={busy} onClick={() => onUse(cur)}>Aage badho ➜</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------- Music library (Create screen aur editor dono mein) ----------
 function MusicPicker({ token, selected, onSelect, onClose, full }) {
   const [mq, setMq] = useState("");
@@ -647,6 +769,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiNote, setAiNote] = useState("");
   const [aiFileInput, setAiFileInput] = useState(null);
+  const [aiBusy, setAiBusy] = useState(false);
   const [template, setTemplate] = useState("");
   const [textStyle, setTextStyle] = useState("classic");
   const [location, setLocation] = useState("");
@@ -860,25 +983,13 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
             <div className="aipromptrow">
               <input
                 value={aiPrompt}
-                maxLength={160}
-                placeholder='Prompt likho (jaise "neon glow", "sunset warm", "text: Royal Vibe")…'
+                maxLength={300}
+                disabled={aiBusy}
+                placeholder='Kya badalna hai? jaise "background sunset karo", "cartoon style"…'
                 onChange={e => setAiPrompt(e.target.value)}
-                onKeyDown={e => e.key === "Enter" && (async () => {
-                  applyPromptEdit();
-                  if (!isVideo && curFile && curFile.type && curFile.type.startsWith("image/")) {
-                    const edited = await applyAiPromptToImageFile(curFile, aiPrompt);
-                    setCurFile(edited);
-                  }
-                })()}
+                onKeyDown={e => e.key === "Enter" && runAiEdit()}
               />
-              <button type="button" onClick={async () => {
-                applyPromptEdit();
-                if (!isVideo && curFile && curFile.type && curFile.type.startsWith("image/")) {
-                  const edited = await applyAiPromptToImageFile(curFile, aiPrompt);
-                  setCurFile(edited);
-                  setAiNote(n => (n ? n + " • Image AI rendered" : "Image AI rendered"));
-                }
-              }}>Apply</button>
+              <button type="button" disabled={aiBusy} onClick={runAiEdit}>{aiBusy ? "…" : "Apply"}</button>
             </div>
             {aiNote && <div className="ainote">{aiNote}</div>}
           </div>
@@ -995,6 +1106,7 @@ function Create({ session, done, toSettings }) {
   const [err, setErr] = useState("");
   const [aud, setAud] = useState("all");
   const [showMusic, setShowMusic] = useState(false);
+  const [showAi, setShowAi] = useState(false);
   const [pickedMusic, setPickedMusic] = useState(null);
   const inp = useRef(null), want = useRef(null);
   const accGallery = mode === "story" ? "image/*,video/*" : mode === "reel" ? "video/*" : "image/*";
@@ -1016,6 +1128,7 @@ function Create({ session, done, toSettings }) {
   function useTool(t) {
     setErr("");
     if (t.key === "music") return setShowMusic(true);
+    if (t.key === "ai") return setShowAi(true);
     if (t.only && t.only !== mode) {
       setMode(t.only);
       setErr(t.lb + " ke liye " + t.only.toUpperCase() + " mode select kiya gaya hai — media chuno");
@@ -1063,6 +1176,8 @@ function Create({ session, done, toSettings }) {
       <div className="cs-tools">{MORE_TOOLS.map(Small)}</div>
       <div className="cs-err">{err}</div>
       {pickedMusic && <div className="cs-music">🎵 {pickedMusic.name} — {pickedMusic.artist}<button onClick={() => setPickedMusic(null)} aria-label="Gaana hatao">✕</button></div>}
+      {showAi && <AIStudio token={session.token} onClose={() => setShowAi(false)}
+        onUse={f => { setShowAi(false); if (mode === "reel") setMode("story"); setErr(""); setSf({ file: f, isVideo: false, tool: null }); }} />}
       {showMusic && <MusicPicker full token={session.token} selected={pickedMusic} onClose={() => setShowMusic(false)}
         onSelect={m => {
           setPickedMusic(m); setShowMusic(false);
