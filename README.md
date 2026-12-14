@@ -32,3 +32,7 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
 - GROQ_API_KEY     -> Groq ki key
 - GROQ_MODEL       -> optional, default openai/gpt-oss-20b
 - JAMENDO_ID ya JAMENDO_CLIENT_ID -> dono naam chalte hain (music library)
+
+## v18.4 changes
+- Create screen me "Music" ab seedha Music library kholta hai (pehle file upload khulta tha).
+  Gaana chuno -> phir photo/video chuno -> gaana editor me pehle se laga hota hai.
