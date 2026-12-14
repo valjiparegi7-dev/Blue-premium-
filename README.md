@@ -52,3 +52,29 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
   - GEMINI_API_KEY -> optional. Dono ho to pehle Hugging Face, fail ho to Gemini. (Google image models par free quota nahi deta)
   - IMAGE_PROVIDER=gemini -> order ulta karne ke liye (optional)
   - HF_IMAGE_MODEL / HF_PROVIDER -> optional (default Qwen/Qwen-Image-Edit, fal-ai)
+
+## v18.7 changes
+- Image edit error ab saaf batata hai: Hugging Face (402) = credits nahi, (429) = limit. Dono provider fail hone par dono ke error dikhte hain.
+
+## v18.8 changes
+- AI Image Edit me Agnes AI (agnes-image-2.1-flash) jud gaya. Order: Agnes -> Hugging Face -> Gemini (jo key Render me ho).
+- Render environment:
+  - AGNES_API_KEY -> platform.agnes-ai.com se "Create new secret key"
+  - AGNES_MODEL, AGNES_BASE_URL -> optional
+  - IMAGE_PROVIDER=agnes|hf|gemini -> kisi ko sabse pehle chalane ke liye (optional)
+
+## v18.9 – Instagram jaisa Reels feed
+- Reels tab ya profile ki kisi reel par tap karo → poori screen ki reel khulti hai.
+- Upar swipe = agli reel, neeche swipe = pichli. Sirf screen wali reel chalti hai.
+- Ek tap = pause/play, double tap = like, 🔊 se awaaz on/off, 💬 comments, ↗ share.
+- Aakhir ke paas naye reels apne aap load hote hain. ← se wapas Reels tab par.
+- v18.9.1: Reels ke buttons glass-style round icons (professional line icons), emoji hata diye.
+- v18.10.0: Reel Share ab app ke andar dost ko bhejta hai (chat me reel card, tap par reel khulti). ?reel=ID link bhi khulta hai.
+
+
+## v19.0.0 – Blue Studio 60+ Style Presets
+- Replaced the small starter template list with 60+ named style presets plus Original.
+- Added category filters: Trending, Cinematic, Love & Friends, Comedy, Creator, AI & FX Looks, and Basic.
+- Presets apply the existing supported color filter, adjustment values, and text style to the selected media.
+- These are visual style presets, not full timeline/beat-sync templates. Multi-clip editing, beat detection, and native MP4 rendering remain future work.
+- Trend-inspired categories are creative suggestions, not a guarantee that a style is currently viral.
