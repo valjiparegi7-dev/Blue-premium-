@@ -181,6 +181,18 @@ export default function App() {
     return () => { stop = true; clearTimeout(t); };
   }, [session]);
 
+  useEffect(() => {   // ?reel=ID link se app khule to wahi reel dikhao (login ke baad bhi)
+    try {
+      const id = new URLSearchParams(location.search).get("reel");
+      if (id && /^[A-Za-z0-9_-]+$/.test(id)) { saved.set("gs_pending_reel", id); history.replaceState(null, "", location.pathname); }
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!session) return;
+    const id = saved.get("gs_pending_reel", null);
+    if (id) { saved.set("gs_pending_reel", null); setView({ type: "reelfeed", items: [id], start: 0, more: false }); }
+  }, [session]);
+
   const calls = useCall(session);
   function login(s) { saved.set("gs_session", s); setSession(s); }
   function logout() {
@@ -193,7 +205,7 @@ export default function App() {
   if (!session) return <Auth onLogin={login} />;
   const back = () => setView(null);
   if (view && view.type === "chat")
-    return <><Conversation session={session} other={view.user} onBack={back} onAuthFail={logout} onCall={v => calls.start(view.user, v)} /><CallOverlay c={calls} token={session.token} /></>;
+    return <><Conversation session={session} other={view.user} onBack={back} onAuthFail={logout} onCall={v => calls.start(view.user, v)} go={setView} /><CallOverlay c={calls} token={session.token} /></>;
 
   let page;
   if (view && view.type === "profile") page = <ProfileView key={view.user} session={session} user={view.user} onBack={back} go={setView} onAuthFail={logout} />;
@@ -607,12 +619,65 @@ const RI = {
   back: svg(<path d="M15 5l-7 7 7 7" />),
   close: svg(<path d="M6 6l12 12M18 6L6 18" />),
 };
+const reelLink = r => location.origin + "/?reel=" + r.id;
+function ShareSheet({ session, reel, onClose }) {
+  const [users, setUsers] = useState(null);
+  const [q, setQ] = useState("");
+  const [sent, setSent] = useState({});
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    (async () => {
+      const seen = new Map();
+      const add = (u, ver) => { if (u && u !== session.username && !seen.has(u)) seen.set(u, ver || 0); };
+      try { (await call("/chats", {}, session.token)).chats.forEach(c => add(c.with, c.photoVer)); } catch {}
+      try { (await call("/friends", {}, session.token)).users.forEach(c => add(c.username, c.photoVer)); } catch {}
+      try { (await call("/follow/list", { username: session.username, type: "following" }, session.token)).users.forEach(c => add(c.username, c.photoVer)); } catch {}
+      setUsers([...seen].map(([username, photoVer]) => ({ username, photoVer })));
+    })();
+  }, []);
+  async function sendTo(u) {
+    setErr(""); setSent(m => ({ ...m, [u]: "…" }));
+    try {
+      await call("/send", { to: u, text: "🎬 " + reel.title + " — @" + reel.user + "\n" + reelLink(reel) }, session.token);
+      setSent(m => ({ ...m, [u]: "ok" }));
+    } catch (e) { setSent(m => { const n = { ...m }; delete n[u]; return n; }); setErr(u + ": " + e.message); }
+  }
+  function other() {
+    const link = reelLink(reel), msg = "🎬 " + reel.title + " — @" + reel.user + " (Blue Premium)";
+    if (navigator.share) navigator.share({ title: reel.title, text: msg, url: link }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(msg + "\n" + link).then(() => setErr("Link copy ho gaya")).catch(() => {});
+  }
+  const list = (users || []).filter(u => u.username.includes(q.trim().toLowerCase()));
+  return (
+    <div className="shsheet">
+      <header><b>Dost ko bhejo</b><button className="ghost" onClick={onClose} aria-label="Band karo">{RI.close}</button></header>
+      <div className="shsearch"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Dost ka username dhundo…" /></div>
+      <div className="shlist">
+        {!users && <p className="muted small">Dost load ho rahe hain…</p>}
+        {users && !list.length && <p className="muted small">{users.length ? "Koi nahi mila." : "Abhi koi dost nahi. Pehle kisi ko follow karo ya chat shuru karo."}</p>}
+        {list.map(u => (
+          <div key={u.username} className="shrow">
+            <Avatar name={u.username} ver={u.photoVer} token={session.token} />
+            <span className="shname"><Name u={u.username} /></span>
+            <button className={"shbtn" + (sent[u.username] === "ok" ? " done" : "")} disabled={!!sent[u.username]} onClick={() => sendTo(u.username)}>
+              {sent[u.username] === "ok" ? "Bheja ✓" : sent[u.username] ? "…" : "Bhejo"}
+            </button>
+          </div>
+        ))}
+      </div>
+      {err && <div className="rerr shabs">{err}</div>}
+      <button className="shother" onClick={other}>{RI.send} Dusre apps me share karo</button>
+    </div>
+  );
+}
+
 function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, onDelete }) {
   const vr = useRef(null), ar = useRef(null);
   const [paused, setPaused] = useState(false);
   const [heart, setHeart] = useState(false);
   const [pct, setPct] = useState(0);
   const [open, setOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [longDesc, setLongDesc] = useState(false);
   const [cm, setCm] = useState(null);
   const [text, setText] = useState("");
@@ -637,7 +702,7 @@ function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, on
     } else {
       if (v) v.pause();
       if (a) a.pause();
-      setOpen(false);
+      setOpen(false); setShareOpen(false);
     }
   }, [active, near, loaded]);
   useEffect(() => {
@@ -671,7 +736,7 @@ function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, on
     tapT.current = setTimeout(togglePlay, 300);
   }
   async function loadCm() { try { setCm((await call("/reel/comments", { reel: r.id }, session.token)).comments); } catch {} }
-  function toggleCm() { setOpen(o => !o); if (!cm) loadCm(); }
+  function toggleCm() { setShareOpen(false); setOpen(o => !o); if (!cm) loadCm(); }
   async function addCm(e) {
     e.preventDefault();
     const t = text.trim();
@@ -718,7 +783,7 @@ function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, on
           <button className={r.mine === 1 ? "on" : ""} onClick={() => react(1)} aria-label="Like"><span className="gi">{RI.up}</span><small>{r.hideCounts ? "" : r.likes}</small></button>
           <button className={r.mine === -1 ? "on" : ""} onClick={() => react(-1)} aria-label="Dislike"><span className="gi">{RI.down}</span><small>{r.hideCounts ? "" : r.dislikes}</small></button>
           <button onClick={toggleCm} aria-label="Comments"><span className="gi">{RI.chat}</span><small>{r.hideCounts ? "" : r.comments}</small></button>
-          {!r.noShare && <button onClick={share} aria-label="Share"><span className="gi">{RI.send}</span><small>Share</small></button>}
+          {!r.noShare && <button onClick={() => { setOpen(false); setShareOpen(true); }} aria-label="Share"><span className="gi">{RI.send}</span><small>Share</small></button>}
           {r.user === session.username && <button onClick={del} aria-label="Delete"><span className="gi">{RI.trash}</span></button>}
         </div>
         <div className="rinfo">
@@ -731,6 +796,7 @@ function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, on
           {err && <div className="rerr">{err}</div>}
         </div>
         {isVid && <div className="rprog"><i style={{ width: pct + "%" }} /></div>}
+        {shareOpen && <ShareSheet session={session} reel={r} onClose={() => setShareOpen(false)} />}
         {open && (
           <div className="rsheet">
             <header><b>Comments</b><button className="ghost" onClick={() => setOpen(false)} aria-label="Band karo">{RI.close}</button></header>
@@ -2222,7 +2288,18 @@ function Auth({ onLogin }) {
   );
 }
 
-function Conversation({ session, other, onBack, onAuthFail, onCall }) {
+function ChatText({ t, go }) {
+  const m = /(https?:\/\/[^\s]*\/\?reel=([A-Za-z0-9_-]+))/.exec(t || "");
+  if (!m || !go) return <div>{linkify(t)}</div>;
+  const head = t.replace(m[1], "").trim();
+  return (
+    <div className="chreel">
+      <div>{head}</div>
+      <button onClick={() => go({ type: "reelfeed", items: [m[2]], start: 0, more: false })}>▶ Reel dekho</button>
+    </div>
+  );
+}
+function Conversation({ session, other, onBack, onAuthFail, onCall, go }) {
   const [msgs, setMsgs] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [online, setOnline] = useState(false);
@@ -2324,7 +2401,7 @@ function Conversation({ session, other, onBack, onAuthFail, onCall }) {
         {msgs.map(m => (
           <div key={m.id} className={"m" + (m.from === session.username ? " me" : "") + (m.type === "sticker" ? " stk" : m.type === "image" ? " img" : "")}>
             {m.type === "image" ? <ChatImage id={m.img} token={session.token} onOpen={setView} />
-              : m.type === "sticker" ? <div className="sticker">{m.text}</div> : <div>{m.text}</div>}
+              : m.type === "sticker" ? <div className="sticker">{m.text}</div> : <ChatText t={m.text} go={go} />}
             <div className="t">{fmt(m.time)}</div>
           </div>
         ))}
