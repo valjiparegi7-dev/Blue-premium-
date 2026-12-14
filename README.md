@@ -36,3 +36,11 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
 ## v18.4 changes
 - Create screen me "Music" ab seedha Music library kholta hai (pehle file upload khulta tha).
   Gaana chuno -> phir photo/video chuno -> gaana editor me pehle se laga hota hai.
+
+## v18.5 changes
+- Create > "AI Edit" ab seedha AI Image Edit screen kholta hai (upload dialog nahi).
+  Photo chuno -> prompt likho (jaise "background sunset karo") -> AI nayi photo banata hai -> "Aage badho" se story editor.
+- Editor ke AI panel me bhi prompt se asli AI image edit.
+- Render environment:
+  - GEMINI_API_KEY -> zaroori (aistudio.google.com/apikey). Bina key ke sirf purana filter-style chalta hai.
+  - IMAGE_MODEL    -> optional, default gemini-2.5-flash-image

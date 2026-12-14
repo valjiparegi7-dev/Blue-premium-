@@ -706,6 +706,53 @@ app.post("/api/ai", auth, h(async (req, res) => {
   res.json({ reply: text.trim() || "Maaf kijiye, jawab nahi bana. Dobara poochho." });
 }));
 
+// ---------- AI image edit (photo + prompt -> nayi photo) ----------
+// Render > Environment: GEMINI_API_KEY (zaroori). IMAGE_MODEL optional, default gemini-2.5-flash-image
+const imgHits = new Map();
+app.post("/api/ai/image", auth, h(async (req, res) => {
+  const gKey = (process.env.GEMINI_API_KEY || "").trim();
+  if (!gKey) return res.status(503).json({ error: "Image AI abhi setup nahi hua hai (server par GEMINI_API_KEY chahiye)", code: "no_key" });
+  const now = Date.now(), hits = (imgHits.get(req.user) || []).filter(t => now - t < 60000);
+  if (hits.length >= 6) return res.status(429).json({ error: "Thoda ruko, ek minute mein bahut edit ho gaye" });
+  hits.push(now); imgHits.set(req.user, hits);
+  const prompt = String(req.body.prompt || "").replace(/\s+/g, " ").trim().slice(0, 400);
+  if (!prompt) return res.status(400).json({ error: "Pehle likho ki photo me kya badalna hai" });
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body.image || ""));
+  if (!m || m[2].length > 650000) return res.status(400).json({ error: "Photo sahi nahi hai ya bahut badi hai" });
+  const model = (process.env.IMAGE_MODEL || "gemini-2.5-flash-image").trim();
+  let r;
+  try {
+    r = await fetch((process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com") + "/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": gKey },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [
+          { text: "Edit this photo as follows: " + prompt + ". Keep everything else (people, faces, composition) the same unless the instruction says to change it. Return the edited image." },
+          { inlineData: { mimeType: m[1], data: m[2] } }
+        ] }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
+      }),
+      signal: AbortSignal.timeout(90000)
+    });
+  } catch { return res.status(504).json({ error: "AI se jawab nahi mila, dobara try karo" }); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    console.error("AI image error", r.status, JSON.stringify(d && (d.error || d)).slice(0, 400));
+    const msg = r.status === 429 ? "AI ki free limit poori ho gayi, thodi der baad try karo"
+      : r.status === 404 ? "Image model nahi mila. Render me IMAGE_MODEL me sahi model ka naam daalo"
+      : "AI abhi edit nahi kar paaya, thodi der baad try karo";
+    return res.status(r.status === 429 ? 429 : 502).json({ error: msg });
+  }
+  const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
+  const img = parts.map(x => x.inlineData || x.inline_data).find(x => x && x.data);
+  if (!img) {
+    const why = parts.map(x => x.text || "").join(" ").trim().slice(0, 200);
+    console.error("AI image: photo nahi mili.", why || JSON.stringify(d.promptFeedback || d.candidates && d.candidates[0] && d.candidates[0].finishReason || ""));
+    return res.status(422).json({ error: "AI is prompt se photo nahi bana paaya. Prompt badal kar try karo" });
+  }
+  res.json({ image: "data:" + (img.mimeType || img.mime_type || "image/png") + ";base64," + img.data });
+}));
+
 // ---------- Voice / video calls (WebRTC signaling, memory mein) ----------
 const calls = new Map();
 const RING_MS = 45000;
