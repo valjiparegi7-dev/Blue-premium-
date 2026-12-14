@@ -707,11 +707,65 @@ app.post("/api/ai", auth, h(async (req, res) => {
 }));
 
 // ---------- AI image edit (photo + prompt -> nayi photo) ----------
-// Render > Environment (jo bhi mile): HF_TOKEN (Hugging Face) ya GEMINI_API_KEY.
-// Dono ho to pehle Hugging Face chalta hai, fail ho to Gemini. IMAGE_PROVIDER=gemini se order ulta ho jaata hai.
+// Render > Environment (jo bhi mile): AGNES_API_KEY, HF_TOKEN (Hugging Face), GEMINI_API_KEY.
+// Order: Agnes -> Hugging Face -> Gemini (jo key set ho). Pehla fail ho to agla chalta hai. IMAGE_PROVIDER=hf|gemini|agnes se kisi ko pehle kar sakte ho.
+// Optional: AGNES_MODEL (default agnes-image-2.1-flash), AGNES_BASE_URL
 // Optional: HF_IMAGE_MODEL (default Qwen/Qwen-Image-Edit, phir FLUX.1-Kontext-dev), HF_PROVIDER (default fal-ai), IMAGE_MODEL (Gemini).
 const imgHits = new Map();
 const imgErr = (status, error) => Object.assign(new Error(error), { status, error });
+
+function jpegSize(buf) {
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xFF) { i++; continue; }
+    const m = buf[i + 1];
+    if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+    if (m === 0xFF || m === 0x01 || (m >= 0xD0 && m <= 0xD8)) { i += 1 + (m === 0xFF ? 0 : 1); continue; }
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+async function editWithAgnes(mime, b64, prompt) {
+  const key = (process.env.AGNES_API_KEY || "").trim();
+  const url = (process.env.AGNES_BASE_URL || "https://apihub.agnes-ai.com").replace(/\/$/, "") + "/v1/images/generations";
+  const model = (process.env.AGNES_MODEL || "agnes-image-2.1-flash").trim();
+  const dataUri = "data:" + mime + ";base64," + b64;
+  let dims = null;
+  try { if (mime === "image/jpeg") dims = jpegSize(Buffer.from(b64, "base64")); } catch {}
+  const exact = dims && dims.w > 0 && dims.h > 0 ? dims.w + "x" + dims.h : "1K";
+  // Documented format: image + response_format "extra_body" ke andar. Agar 400/422 aaye to alag tareeke se dobara try.
+  const attempts = [
+    { model, prompt, size: exact, extra_body: { image: [dataUri], response_format: "b64_json" } },
+    { model, prompt, size: "1K", extra_body: { image: [dataUri], response_format: "b64_json" } },
+    { model, prompt, size: "1K", image: [dataUri], response_format: "b64_json" }
+  ];
+  let r, d;
+  for (const body of attempts) {
+    try {
+      r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + key }, body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+    } catch { throw imgErr(504, "Agnes se jawab nahi mila, dobara try karo"); }
+    d = await r.json().catch(() => ({}));
+    if (r.ok) break;
+    console.error("Agnes image error", r.status, JSON.stringify(d).slice(0, 300));
+    if (r.status !== 400 && r.status !== 422) break;
+  }
+  if (!r.ok) {
+    if (r.status === 401 || r.status === 403) throw imgErr(502, "Agnes API key galat hai (AGNES_API_KEY check karo)");
+    if (r.status === 402 || r.status === 429) throw imgErr(429, "Agnes (" + r.status + "): free limit/credits poore hain, thodi der baad try karo");
+    throw imgErr(502, "Agnes abhi edit nahi kar paaya (" + r.status + ")");
+  }
+  const it = d && d.data && d.data[0];
+  if (it && it.b64_json) return { mime: "image/png", data: String(it.b64_json).replace(/^data:[^,]+,/, "") };
+  if (it && it.url) {
+    try {
+      const ir = await fetch(it.url, { signal: AbortSignal.timeout(60000) });
+      if (ir.ok) return { mime: ir.headers.get("content-type") || "image/png", data: Buffer.from(await ir.arrayBuffer()).toString("base64") };
+    } catch {}
+  }
+  console.error("Agnes: photo nahi mili", JSON.stringify(d).slice(0, 300));
+  throw imgErr(422, "Agnes is prompt se photo nahi bana paaya. Prompt badal kar try karo");
+}
 
 async function editWithHF(mime, b64, prompt) {
   const { InferenceClient } = await import("@huggingface/inference");
@@ -735,7 +789,8 @@ async function editWithHF(mime, b64, prompt) {
   }
   const st = last && last.httpResponse && last.httpResponse.status;
   if (st === 401 || st === 403) throw imgErr(502, "Hugging Face token galat hai ya uski permission kam hai (Inference Providers ki permission chahiye)");
-  if (st === 402 || st === 429) throw imgErr(429, "Hugging Face ke free credits khatam ho gaye ya limit poori hai, thodi der baad try karo");
+  if (st === 402) throw imgErr(402, "Hugging Face (402): is account me image edit ke liye credits nahi hain. huggingface.co/settings/billing par credits dekho ya add karo");
+  if (st === 429) throw imgErr(429, "Hugging Face (429): abhi limit poori hai, thodi der baad try karo");
   throw imgErr(502, "AI abhi edit nahi kar paaya, thodi der baad try karo");
 }
 
@@ -759,7 +814,7 @@ async function editWithGemini(mime, b64, prompt) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     console.error("Gemini image error", r.status, JSON.stringify(d && (d.error || d)).slice(0, 400));
-    throw imgErr(r.status === 429 ? 429 : 502, r.status === 429 ? "Gemini image ki free limit nahi hai ya poori ho gayi (image models par Google free quota nahi deta)"
+    throw imgErr(r.status === 429 ? 429 : 502, r.status === 429 ? "Gemini (429): image ki free limit nahi hai (Google image models par free quota nahi deta)"
       : r.status === 404 ? "Image model nahi mila. Render me IMAGE_MODEL me sahi model ka naam daalo"
       : "AI abhi edit nahi kar paaya, thodi der baad try karo");
   }
@@ -773,8 +828,8 @@ async function editWithGemini(mime, b64, prompt) {
 }
 
 app.post("/api/ai/image", auth, h(async (req, res) => {
-  const hf = !!(process.env.HF_TOKEN || "").trim(), gem = !!(process.env.GEMINI_API_KEY || "").trim();
-  if (!hf && !gem) return res.status(503).json({ error: "Image AI abhi setup nahi hua hai (server par HF_TOKEN ya GEMINI_API_KEY chahiye)", code: "no_key" });
+  const have = { agnes: !!(process.env.AGNES_API_KEY || "").trim(), hf: !!(process.env.HF_TOKEN || "").trim(), gemini: !!(process.env.GEMINI_API_KEY || "").trim() };
+  if (!have.agnes && !have.hf && !have.gemini) return res.status(503).json({ error: "Image AI abhi setup nahi hua hai (server par AGNES_API_KEY, HF_TOKEN ya GEMINI_API_KEY chahiye)", code: "no_key" });
   const now = Date.now(), hits = (imgHits.get(req.user) || []).filter(t => now - t < 60000);
   if (hits.length >= 6) return res.status(429).json({ error: "Thoda ruko, ek minute mein bahut edit ho gaye" });
   hits.push(now); imgHits.set(req.user, hits);
@@ -783,14 +838,15 @@ app.post("/api/ai/image", auth, h(async (req, res) => {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body.image || ""));
   if (!m || m[2].length > 650000) return res.status(400).json({ error: "Photo sahi nahi hai ya bahut badi hai" });
 
-  const order = (String(process.env.IMAGE_PROVIDER || "").toLowerCase() === "gemini" ? ["gemini", "hf"] : ["hf", "gemini"])
-    .filter(p => (p === "hf" ? hf : gem));
+  const first = String(process.env.IMAGE_PROVIDER || "").toLowerCase().replace("huggingface", "hf");
+  const order = [first, "agnes", "hf", "gemini"].filter((p, i, a) => have[p] && a.indexOf(p) === i);
   let out, firstErr;
+  const errs = [];
   for (const p of order) {
-    try { out = await (p === "hf" ? editWithHF : editWithGemini)(m[1], m[2], prompt); break; }
-    catch (e) { firstErr = firstErr || e; }
+    try { out = await ({ agnes: editWithAgnes, hf: editWithHF, gemini: editWithGemini })[p](m[1], m[2], prompt); break; }
+    catch (e) { firstErr = firstErr || e; errs.push(e); }
   }
-  if (!out) return res.status(firstErr.status || 502).json({ error: firstErr.error || "AI abhi edit nahi kar paaya" });
+  if (!out) return res.status(firstErr.status || 502).json({ error: errs.map(e => e.error).filter(Boolean).join(" | ") || "AI abhi edit nahi kar paaya" });
   res.json({ image: "data:" + out.mime + ";base64," + out.data });
 }));
 
