@@ -487,3 +487,57 @@ button.pstatbtn{background:none;color:var(--ink);display:flex;flex-direction:col
 .ais-acts{flex-wrap:wrap}
 .ais-acts button{padding:10px 12px;font-size:.88rem;flex:1 1 auto}
 .ais-acts .ais-use{flex:1 1 100%;margin-left:0}
+
+/* Reels feed (Instagram jaisa swipe) */
+.rfeed{position:fixed;inset:0;z-index:40;background:#000;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;outline:none;scrollbar-width:none}
+.rfeed::-webkit-scrollbar{display:none}
+.rslide{height:100vh;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;display:flex;justify-content:center;background:#000}
+.rinner{position:relative;width:100%;max-width:480px;height:100%;overflow:hidden;color:#fff}
+.rempty{display:grid;place-items:center;color:#9aa4b8}
+.rmedia.rfill{position:absolute;inset:0}
+.rfill img,.rfill video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+.rshade{position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(transparent,rgba(0,0,0,.75));pointer-events:none}
+.rside{position:absolute;right:8px;bottom:110px;display:flex;flex-direction:column;gap:16px;align-items:center;z-index:3}
+.rside button{background:none;color:#fff;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;font-size:1.7rem;line-height:1;text-shadow:0 1px 8px rgba(0,0,0,.8);box-shadow:none}
+.rside button small{font-size:.74rem;font-weight:600}
+.rside button.on span{filter:drop-shadow(0 0 8px #4a8bff);transform:scale(1.18)}
+.rinfo{position:absolute;left:12px;right:72px;bottom:max(20px,env(safe-area-inset-bottom));z-index:3;display:flex;flex-direction:column;gap:6px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+.rinfo .ruser{background:none;color:#fff;display:flex;align-items:center;gap:8px;padding:0;box-shadow:none;font-size:1rem}
+.rinfo .ruser .nm b{color:#fff}
+.rinfo .rt{font-size:1rem}
+.rinfo .rd{font-size:.9rem;opacity:.95;overflow-wrap:anywhere;max-height:4.2em;overflow:hidden}
+.rinfo .rd.open{max-height:30vh;overflow-y:auto}
+.rinfo .rd a{color:#9cc2ff}
+.rmusic{font-size:.8rem;opacity:.92}
+.rerr{font-size:.8rem;color:#ffb3b3}
+.rprog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.25);z-index:4}
+.rprog i{display:block;height:100%;background:#fff}
+.rpause,.rheart{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:4.2rem;pointer-events:none;z-index:2;text-shadow:0 2px 16px rgba(0,0,0,.6)}
+.rpause{opacity:.85}
+.rheart{color:#ff3b6b;animation:rheart .7s ease-out forwards}
+@keyframes rheart{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}30%{transform:translate(-50%,-50%) scale(1.25);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
+.rback,.rmute{position:fixed;top:max(12px,env(safe-area-inset-top));z-index:45;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;padding:0;display:grid;place-items:center;font-size:1.2rem;box-shadow:none}
+.rback{left:12px}.rmute{right:12px}
+.rsheet{position:absolute;left:0;right:0;bottom:0;max-height:62%;background:#fff;color:var(--ink);border-radius:18px 18px 0 0;z-index:6;display:flex;flex-direction:column;box-shadow:0 -8px 30px rgba(0,0,0,.45);text-shadow:none}
+.rsheet header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.rsheet .cms{padding:10px 16px;max-height:none;flex:1;min-height:80px}
+.rsheet .cmform{padding:10px 16px 14px;display:flex;gap:8px}
+.rsheet .cmform input{flex:1}
+
+/* Glass icons */
+.rside{gap:14px}
+.rside button{padding:0;font-size:inherit;gap:4px}
+.rside .gi{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(145deg,rgba(255,255,255,.28),rgba(255,255,255,.08));
+  border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);
+  box-shadow:0 6px 18px rgba(8,25,80,.35),inset 0 1px 0 rgba(255,255,255,.45);transition:transform .15s,background .15s}
+.rside .gi svg{width:23px;height:23px;stroke-width:1.9}
+.rside button:active .gi{transform:scale(.9)}
+.rside button.on .gi{background:linear-gradient(145deg,rgba(74,139,255,.85),rgba(31,79,216,.7));border-color:rgba(255,255,255,.6);transform:none;filter:none}
+.rside button.on span{filter:none;transform:none}
+.rside button small{font-size:.72rem;font-weight:600;letter-spacing:.2px}
+.rback,.rmute{background:linear-gradient(145deg,rgba(255,255,255,.28),rgba(255,255,255,.08));border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 6px 18px rgba(8,25,80,.35),inset 0 1px 0 rgba(255,255,255,.45)}
+.rback svg,.rmute svg{width:22px;height:22px}
+.rsheet header .ghost{background:none;color:var(--ink);padding:4px;box-shadow:none}
+.rsheet header .ghost svg{width:20px;height:20px}
+.rpause{display:grid;place-items:center;width:76px;height:76px;border-radius:50%;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-size:0}

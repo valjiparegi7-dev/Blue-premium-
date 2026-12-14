@@ -159,7 +159,7 @@ const IC = {
 };
 const TopBar = ({ title, onBack, right, cls }) => (
   <header className={"top" + (cls ? " " + cls : "")}>
-    {onBack && <button className="ghost back" onClick={onBack} aria-label="Wapas">←</button>}
+    {onBack && <button className="ghost back" onClick={onBack} aria-label="Wapas">{RI.back}</button>}
     <b className="grow">{title}</b>{right}
   </header>
 );
@@ -198,6 +198,7 @@ export default function App() {
   let page;
   if (view && view.type === "profile") page = <ProfileView key={view.user} session={session} user={view.user} onBack={back} go={setView} onAuthFail={logout} />;
   else if (view && view.type === "reel") page = <ReelPage session={session} id={view.id} onBack={back} go={setView} />;
+  else if (view && view.type === "reelfeed") page = <ReelFeed session={session} items={view.items} start={view.start} more={view.more} onBack={back} go={setView} />;
   else if (view && view.type === "settings") page = <Settings session={session} onBack={back} onLogout={logout} onLang={changeLang} />;
   else if (tab === "home") page = <MessagesTab session={session} go={setView} onAuthFail={logout} nc={nc} onRead={() => setNc(0)} toSearch={() => { setView(null); setTab("search"); }} toCreate={() => { setView(null); setTab("create"); }} />;
   else if (tab === "ai") page = <AIChat session={session} />;
@@ -475,7 +476,7 @@ function StoryViewer({ groups, start, token, onClose }) {
       <div className="shead">
         <Avatar name={g.username} ver={g.photoVer} token={token} />
         <Name u={g.username} />
-        <button onClick={e => { e.stopPropagation(); onClose(); }} aria-label="Band karo">✕</button>
+        <button onClick={e => { e.stopPropagation(); onClose(); }} aria-label="Band karo">{RI.close}</button>
       </div>
       <div className="stage">
         <div className={"sfx" + (it.template ? " tpl-" + it.template : "")}>
@@ -594,6 +595,217 @@ function ReelPage({ session, id, onBack, go }) {
   );
 }
 
+// ---------- Instagram jaisa Reels feed: poori screen, upar-neeche swipe, ek ke baad ek ----------
+const RI = {
+  up: svg(<path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.6 1.3 2.2 3L12.7 9H19a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.6 20H7" />),
+  down: svg(<path d="M7 13V4H4v9zM7 13l4 8c1.7 0 2.6-1.3 2.2-3l-.5-3H19a2 2 0 0 0 2-2.4l-1.4-7A2 2 0 0 0 17.6 4H7" />),
+  chat: svg(<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z" />),
+  send: svg(<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" />),
+  trash: svg(<><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>),
+  vol: svg(<><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /></>),
+  mute: svg(<><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M17 9l5 6M22 9l-5 6" /></>),
+  back: svg(<path d="M15 5l-7 7 7 7" />),
+  close: svg(<path d="M6 6l12 12M18 6L6 18" />),
+};
+function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, onDelete }) {
+  const vr = useRef(null), ar = useRef(null);
+  const [paused, setPaused] = useState(false);
+  const [heart, setHeart] = useState(false);
+  const [pct, setPct] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [longDesc, setLongDesc] = useState(false);
+  const [cm, setCm] = useState(null);
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+  const lastTap = useRef(0), tapT = useRef(0);
+  const loaded = !!(r && r.user);
+  const isVid = loaded && r.kind !== "photo";
+  const hasMusic = loaded && !!r.music;
+
+  // Jo reel screen par hai wahi chale, baaki ruk jaayein
+  useEffect(() => {
+    if (!loaded) return;
+    const v = vr.current, a = ar.current;
+    if (active) {
+      setPaused(false);
+      if (v) {
+        v.currentTime = 0;
+        v.muted = muted || hasMusic;
+        v.play().catch(() => { v.muted = true; setMuted(true); v.play().catch(() => {}); });
+      }
+      if (a && !isVid) { a.muted = muted; a.currentTime = 0; a.play().catch(() => {}); }
+    } else {
+      if (v) v.pause();
+      if (a) a.pause();
+      setOpen(false);
+    }
+  }, [active, near, loaded]);
+  useEffect(() => {
+    if (vr.current) vr.current.muted = muted || hasMusic;
+    if (ar.current) ar.current.muted = muted;
+  }, [muted, near, hasMusic]);
+
+  const vPlay = () => { if (ar.current && vr.current) { ar.current.currentTime = vr.current.currentTime % (ar.current.duration || 1e9); ar.current.play().catch(() => {}); } };
+  const vPause = () => { if (ar.current) ar.current.pause(); };
+  const vTime = () => {
+    const v = vr.current; if (!v) return;
+    if (v.duration) setPct(v.currentTime / v.duration * 100);
+    if (ar.current && v.currentTime < 0.3 && ar.current.currentTime > 1) ar.current.currentTime = 0;
+  };
+  function togglePlay() {
+    const m = vr.current || ar.current; if (!m) return;
+    if (m.paused) { m.play().catch(() => {}); setPaused(false); } else { m.pause(); setPaused(true); }
+  }
+  async function react(v) {
+    try { onUpdate(r.id, (await call("/reel/react", { reel: r.id, v: r.mine === v ? 0 : v }, session.token)).reel); } catch (e) { setErr(e.message); }
+  }
+  function tap() {   // 1 tap = pause/play, double tap = like
+    const now = Date.now();
+    if (now - lastTap.current < 300) {
+      clearTimeout(tapT.current); lastTap.current = 0;
+      if (r.mine !== 1) react(1);
+      setHeart(true); setTimeout(() => setHeart(false), 700);
+      return;
+    }
+    lastTap.current = now;
+    tapT.current = setTimeout(togglePlay, 300);
+  }
+  async function loadCm() { try { setCm((await call("/reel/comments", { reel: r.id }, session.token)).comments); } catch {} }
+  function toggleCm() { setOpen(o => !o); if (!cm) loadCm(); }
+  async function addCm(e) {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    setText("");
+    try { await call("/reel/comment", { reel: r.id, text: t }, session.token); onUpdate(r.id, { comments: r.comments + 1 }); loadCm(); } catch (e) { setErr(e.message); }
+  }
+  function share() {
+    const msg = "🎬 " + r.title + " — @" + r.user + " (Blue Premium)";
+    if (navigator.share) navigator.share({ title: r.title, text: msg }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(msg).then(() => setErr("Copy ho gaya")).catch(() => {});
+  }
+  async function del() {
+    if (!confirm("Ye reel delete karni hai?")) return;
+    await call("/reel/delete", { reel: r.id }, session.token).catch(() => {});
+    onDelete(r.id);
+  }
+
+  if (!loaded) return <section className="rslide"><div className="rinner rempty">{r.gone ? "Ye reel ab nahi hai" : "…"}</div></section>;
+  return (
+    <section className="rslide" data-id={r.id}>
+      <div className="rinner">
+        <div className={"rmedia rfill" + (r.template ? " tpl-" + r.template : "")} onClick={tap}>
+          {!near
+            ? <img src={thumbOf(r.url, r.kind)} alt="" style={mstyle(r.filter, r.adj)} />
+            : isVid
+              ? <video ref={vr} src={playUrl(r.url, r.trim)} style={mstyle(r.filter, r.adj)} loop playsInline preload={active ? "auto" : "metadata"}
+                  poster={thumbOf(r.url, r.kind)} onPlay={vPlay} onPause={vPause} onTimeUpdate={vTime} />
+              : <img src={r.url} style={mstyle(r.filter, r.adj)} alt={r.title} />}
+          {r.location && <div className="sloc">📍 {r.location}</div>}
+          {r.text && <div className={"stext ts-" + (r.textStyle || "classic")}>{r.text}</div>}
+          {r.sticker && <div className="ssticker">{r.sticker}</div>}
+          {r.poll && r.poll.q && (
+            <div className="spoll"><b>{r.poll.q}</b>
+              <div className="spoll-opts">{(r.poll.opts || []).map((op, idx) => <span key={idx} className="spoll-opt">{op}</span>)}</div>
+            </div>
+          )}
+          {near && hasMusic && <audio ref={ar} src={resolveAudioSrc(r.music.url, r.music.name)} loop />}
+        </div>
+        {paused && <div className="rpause"><svg viewBox="0 0 24 24" width="38" height="38" fill="#fff"><path d="M8 5v14l11-7z"/></svg></div>}
+        {heart && <div className="rheart"><svg viewBox="0 0 24 24" width="84" height="84" fill="#ff3b6b"><path d="M12 21s-8-5.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 11-8 11z"/></svg></div>}
+        <div className="rshade" />
+        <div className="rside">
+          <button className={r.mine === 1 ? "on" : ""} onClick={() => react(1)} aria-label="Like"><span className="gi">{RI.up}</span><small>{r.hideCounts ? "" : r.likes}</small></button>
+          <button className={r.mine === -1 ? "on" : ""} onClick={() => react(-1)} aria-label="Dislike"><span className="gi">{RI.down}</span><small>{r.hideCounts ? "" : r.dislikes}</small></button>
+          <button onClick={toggleCm} aria-label="Comments"><span className="gi">{RI.chat}</span><small>{r.hideCounts ? "" : r.comments}</small></button>
+          {!r.noShare && <button onClick={share} aria-label="Share"><span className="gi">{RI.send}</span><small>Share</small></button>}
+          {r.user === session.username && <button onClick={del} aria-label="Delete"><span className="gi">{RI.trash}</span></button>}
+        </div>
+        <div className="rinfo">
+          <button className="ruser" onClick={() => go({ type: "profile", user: r.user })}>
+            <Avatar name={r.user} ver={r.photoVer} token={session.token} /><Name u={r.user} />
+          </button>
+          <b className="rt">{r.title}</b>
+          {r.desc && <div className={"rd" + (longDesc ? " open" : "")} onClick={() => setLongDesc(v => !v)}>{linkify(r.desc)}</div>}
+          {hasMusic && <div className="rmusic">🎵 {r.music.name}</div>}
+          {err && <div className="rerr">{err}</div>}
+        </div>
+        {isVid && <div className="rprog"><i style={{ width: pct + "%" }} /></div>}
+        {open && (
+          <div className="rsheet">
+            <header><b>Comments</b><button className="ghost" onClick={() => setOpen(false)} aria-label="Band karo">{RI.close}</button></header>
+            <div className="cms">
+              {(cm || []).map(c => <p key={c.id}><b>{c.user}</b> {c.text}</p>)}
+              {cm && !cm.length && <p className="muted small">Pehla comment likho.</p>}
+            </div>
+            <form onSubmit={addCm} className="cmform"><input value={text} maxLength={300} placeholder="Comment likho…" onChange={e => setText(e.target.value)} /><button>Bhejo</button></form>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ReelFeed({ session, items: init, start, more, onBack, go }) {
+  const [items, setItems] = useState(() => init.map(z => typeof z === "string" ? { id: z } : z));
+  const [active, setActive] = useState(start || 0);
+  const [muted, setMuted] = useState(false);
+  const box = useRef(null), busy = useRef(new Set()), done = useRef(!more), cur = useRef(items);
+  cur.current = items;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    if (start) el.scrollTop = start * el.clientHeight;
+    el.focus();
+  }, []);
+  function onScroll() {
+    const el = box.current;
+    if (!el || !el.clientHeight) return;
+    const i = Math.round(el.scrollTop / el.clientHeight);
+    if (i !== active) setActive(i);
+  }
+  useEffect(() => {   // paas ki reels ka data pehle se le aao, aakhir ke paas naya feed
+    for (let i = Math.max(0, active - 1); i <= active + 2 && i < items.length; i++) {
+      const it = items[i];
+      if (it.user || it.gone || busy.current.has(it.id)) continue;
+      busy.current.add(it.id);
+      call("/reel/get", { id: it.id }, session.token)
+        .then(d => setItems(l => l.map(z => z.id === it.id ? d.reel : z)))
+        .catch(() => setItems(l => l.map(z => z.id === it.id ? { ...z, gone: true } : z)));
+    }
+    if (!done.current && active >= items.length - 3 && !busy.current.has("more")) {
+      busy.current.add("more");
+      const last = [...items].reverse().find(z => z.t);
+      call("/reel/feed", { before: last ? last.t : undefined }, session.token).then(d => {
+        const have = new Set(cur.current.map(z => z.id));
+        const fresh = d.reels.filter(z => !have.has(z.id));
+        if (!fresh.length) done.current = true;
+        else setItems(l => [...l, ...fresh.filter(z => !l.some(y => y.id === z.id))]);
+      }).catch(() => { done.current = true; }).finally(() => busy.current.delete("more"));
+    }
+  }, [active, items.length]);
+  function key(e) {
+    const el = box.current;
+    if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); el.scrollBy({ top: el.clientHeight, behavior: "smooth" }); }
+    else if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); el.scrollBy({ top: -el.clientHeight, behavior: "smooth" }); }
+    else if (e.key === "Escape") onBack();
+  }
+  const update = (id, patch) => setItems(l => l.map(z => z.id === id ? { ...z, ...patch } : z));
+  const remove = id => { const rest = cur.current.filter(z => z.id !== id); if (!rest.length) onBack(); else setItems(rest); };
+  return (
+    <>
+      <div className="rfeed" ref={box} onScroll={onScroll} tabIndex={0} onKeyDown={key}>
+        {items.map((r, i) => (
+          <ReelSlide key={r.id} r={r} near={Math.abs(i - active) <= 1} active={i === active} muted={muted} setMuted={setMuted}
+            session={session} go={go} onUpdate={update} onDelete={remove} />
+        ))}
+      </div>
+      <button className="rback" onClick={onBack} aria-label="Wapas">{RI.back}</button>
+      <button className="rmute" onClick={() => setMuted(m => !m)} aria-label="Awaaz">{muted ? RI.mute : RI.vol}</button>
+    </>
+  );
+}
+
 const COLORS = ["#ffffff", "#000000", "#ff3b30", "#ffcc00", "#34c759", "#0a84ff", "#bf5af2"];
 const ADJ0 = [100, 100, 100, 0];
 const SLIDERS = [["Brightness", 0, 50, 150], ["Contrast", 1, 50, 150], ["Saturation", 2, 0, 200], ["Warmth", 3, 0, 60]];
@@ -664,7 +876,7 @@ function AIStudio({ token, onClose, onUse }) {
     <div className="aistudio">
       <input ref={inp} type="file" accept="image/*" hidden onChange={pick} />
       <div className="cs-head">
-        <button className="cs-round" onClick={onClose} aria-label="Band karo">✕</button>
+        <button className="cs-round" onClick={onClose} aria-label="Band karo">{RI.close}</button>
         <b>✨ AI Image Edit</b>
         <span className="cs-round ghosted" />
       </div>
@@ -893,7 +1105,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
           )}
         </div>
         {music && tool !== "music" && <audio src={resolveAudioSrc(music.url, music.name)} autoPlay loop />}
-        {tool === null && <button className="eback" onClick={onClose} aria-label="Wapas">←</button>}
+        {tool === null && <button className="eback" onClick={onClose} aria-label="Wapas">{RI.back}</button>}
         {tool === null && (
           <div className="rtools">
             {TOOLS.map(([k, ic, lb]) => <button key={k} className="rt" onClick={() => setTool(k)}><span>{lb}</span><i>{ic}</i></button>)}
@@ -1155,7 +1367,7 @@ function Create({ session, done, toSettings }) {
     <div className="addstory uploadstudio">
       <input ref={inp} type="file" hidden onChange={pick} />
       <div className="cs-head">
-        <button className="cs-round" onClick={done} aria-label="Band karo">✕</button>
+        <button className="cs-round" onClick={done} aria-label="Band karo">{RI.close}</button>
         <b>{mode === "story" ? "Add to story" : mode === "reel" ? "Create a Reel" : "Create a Post"}</b>
         <button className="cs-round" onClick={toSettings} aria-label="Settings">⚙</button>
       </div>
@@ -1437,8 +1649,10 @@ const ntext = n => n.type === "follow" ? "ne aapko follow kiya"
   : n.where === "story" ? "ne aapko story mein mention kiya"
   : "ne comment mein aapko mention kiya: " + n.text;
 
+let lastSub = "chats";   // reel dekhkar wapas aao to usi tab par (Reels) khule
 function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }) {
-  const [sub, setSub] = useState("chats");
+  const [sub, setSub0] = useState(lastSub);
+  const setSub = v => { if (["chats", "stories", "reels"].includes(v)) lastSub = v; setSub0(v); };
   const [chats, setChats] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [notifs, setNotifs] = useState(null);
@@ -1523,7 +1737,7 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }
         <>
           <div className="tiles">
             {(vreels || []).map(z => (
-              <button key={z.id} className="tile" onClick={() => go({ type: "reel", id: z.id })}>
+              <button key={z.id} className="tile" onClick={() => go({ type: "reelfeed", items: vreels, start: vreels.indexOf(z), more: true })}>
                 <img src={thumbOf(z.url, z.kind)} alt={z.title} style={mstyle(z.filter, z.adj)} /><span>▶</span>
               </button>
             ))}
@@ -1645,7 +1859,7 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
 
   const head = (
     <header className="top phdr">
-      {onBack ? <button className="ghost back" onClick={onBack} aria-label="Wapas">←</button>
+      {onBack ? <button className="ghost back" onClick={onBack} aria-label="Wapas">{RI.back}</button>
         : <button className="ghost" onClick={toCreate} aria-label="Create">{ICONS.create}</button>}
       <b className="grow ptitle"><Name u={user} /></b>
       {p && p.isMe && <button className="ghost menu" onClick={() => go({ type: "settings" })} aria-label="Menu">☰</button>}
@@ -1752,7 +1966,7 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
       {shown && shown.length > 0 ? (
         <div className="tiles">
           {shown.map(z => (
-            <button key={z.id} className="tile" onClick={() => go({ type: "reel", id: z.id })}>
+            <button key={z.id} className="tile" onClick={() => go({ type: "reelfeed", items: shown.map(x => x.id), start: shown.indexOf(z), more: false })}>
               <img src={thumbOf(z.url, z.kind)} alt={z.title} style={mstyle(z.filter, z.adj)} /><span>{z.kind === "photo" ? "▣" : "▶"}</span>
             </button>
           ))}
@@ -2099,7 +2313,7 @@ function Conversation({ session, other, onBack, onAuthFail, onCall }) {
   return (
     <div className="app">
       <header>
-        <button className="ghost back" onClick={onBack} aria-label="Wapas">←</button>
+        <button className="ghost back" onClick={onBack} aria-label="Wapas">{RI.back}</button>
         <Avatar name={other} ver={ver} token={session.token} />
         <div className="grow"><Name u={other} /><div className="muted small">{online ? "Online" : "Offline"}</div></div>
         <button className="ghost callbtn" onClick={() => onCall(false)} aria-label="Voice call">{IC.phone}</button>
