@@ -707,11 +707,74 @@ app.post("/api/ai", auth, h(async (req, res) => {
 }));
 
 // ---------- AI image edit (photo + prompt -> nayi photo) ----------
-// Render > Environment: GEMINI_API_KEY (zaroori). IMAGE_MODEL optional, default gemini-2.5-flash-image
+// Render > Environment (jo bhi mile): HF_TOKEN (Hugging Face) ya GEMINI_API_KEY.
+// Dono ho to pehle Hugging Face chalta hai, fail ho to Gemini. IMAGE_PROVIDER=gemini se order ulta ho jaata hai.
+// Optional: HF_IMAGE_MODEL (default Qwen/Qwen-Image-Edit, phir FLUX.1-Kontext-dev), HF_PROVIDER (default fal-ai), IMAGE_MODEL (Gemini).
 const imgHits = new Map();
+const imgErr = (status, error) => Object.assign(new Error(error), { status, error });
+
+async function editWithHF(mime, b64, prompt) {
+  const { InferenceClient } = await import("@huggingface/inference");
+  const client = new InferenceClient((process.env.HF_TOKEN || "").trim());
+  const models = [...new Set([(process.env.HF_IMAGE_MODEL || "").trim(), "Qwen/Qwen-Image-Edit", "black-forest-labs/FLUX.1-Kontext-dev"].filter(Boolean))];
+  let last;
+  for (const model of models) {
+    try {
+      const out = await client.imageToImage({
+        provider: (process.env.HF_PROVIDER || "fal-ai").trim(), model,
+        inputs: new Blob([Buffer.from(b64, "base64")], { type: mime }),
+        parameters: { prompt }
+      }, { signal: AbortSignal.timeout(100000) });
+      return { mime: out.type || "image/png", data: Buffer.from(await out.arrayBuffer()).toString("base64") };
+    } catch (e) {
+      last = e;
+      const st = e && e.httpResponse && e.httpResponse.status;
+      console.error("HF image error", model, st || "", String(e && e.message).slice(0, 300));
+      if ([401, 402, 403, 429].includes(st)) break;   // token ya credits ki dikkat: dusra model try karna bekaar
+    }
+  }
+  const st = last && last.httpResponse && last.httpResponse.status;
+  if (st === 401 || st === 403) throw imgErr(502, "Hugging Face token galat hai ya uski permission kam hai (Inference Providers ki permission chahiye)");
+  if (st === 402 || st === 429) throw imgErr(429, "Hugging Face ke free credits khatam ho gaye ya limit poori hai, thodi der baad try karo");
+  throw imgErr(502, "AI abhi edit nahi kar paaya, thodi der baad try karo");
+}
+
+async function editWithGemini(mime, b64, prompt) {
+  const model = (process.env.IMAGE_MODEL || "gemini-2.5-flash-image").trim();
+  let r;
+  try {
+    r = await fetch((process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com") + "/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY.trim() },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [
+          { text: "Edit this photo as follows: " + prompt + ". Keep everything else (people, faces, composition) the same unless the instruction says to change it. Return the edited image." },
+          { inlineData: { mimeType: mime, data: b64 } }
+        ] }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
+      }),
+      signal: AbortSignal.timeout(90000)
+    });
+  } catch { throw imgErr(504, "AI se jawab nahi mila, dobara try karo"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    console.error("Gemini image error", r.status, JSON.stringify(d && (d.error || d)).slice(0, 400));
+    throw imgErr(r.status === 429 ? 429 : 502, r.status === 429 ? "Gemini image ki free limit nahi hai ya poori ho gayi (image models par Google free quota nahi deta)"
+      : r.status === 404 ? "Image model nahi mila. Render me IMAGE_MODEL me sahi model ka naam daalo"
+      : "AI abhi edit nahi kar paaya, thodi der baad try karo");
+  }
+  const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
+  const img = parts.map(x => x.inlineData || x.inline_data).find(x => x && x.data);
+  if (!img) {
+    console.error("Gemini image: photo nahi mili.", parts.map(x => x.text || "").join(" ").slice(0, 200) || JSON.stringify(d.promptFeedback || ""));
+    throw imgErr(422, "AI is prompt se photo nahi bana paaya. Prompt badal kar try karo");
+  }
+  return { mime: img.mimeType || img.mime_type || "image/png", data: img.data };
+}
+
 app.post("/api/ai/image", auth, h(async (req, res) => {
-  const gKey = (process.env.GEMINI_API_KEY || "").trim();
-  if (!gKey) return res.status(503).json({ error: "Image AI abhi setup nahi hua hai (server par GEMINI_API_KEY chahiye)", code: "no_key" });
+  const hf = !!(process.env.HF_TOKEN || "").trim(), gem = !!(process.env.GEMINI_API_KEY || "").trim();
+  if (!hf && !gem) return res.status(503).json({ error: "Image AI abhi setup nahi hua hai (server par HF_TOKEN ya GEMINI_API_KEY chahiye)", code: "no_key" });
   const now = Date.now(), hits = (imgHits.get(req.user) || []).filter(t => now - t < 60000);
   if (hits.length >= 6) return res.status(429).json({ error: "Thoda ruko, ek minute mein bahut edit ho gaye" });
   hits.push(now); imgHits.set(req.user, hits);
@@ -719,38 +782,16 @@ app.post("/api/ai/image", auth, h(async (req, res) => {
   if (!prompt) return res.status(400).json({ error: "Pehle likho ki photo me kya badalna hai" });
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body.image || ""));
   if (!m || m[2].length > 650000) return res.status(400).json({ error: "Photo sahi nahi hai ya bahut badi hai" });
-  const model = (process.env.IMAGE_MODEL || "gemini-2.5-flash-image").trim();
-  let r;
-  try {
-    r = await fetch((process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com") + "/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": gKey },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [
-          { text: "Edit this photo as follows: " + prompt + ". Keep everything else (people, faces, composition) the same unless the instruction says to change it. Return the edited image." },
-          { inlineData: { mimeType: m[1], data: m[2] } }
-        ] }],
-        generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
-      }),
-      signal: AbortSignal.timeout(90000)
-    });
-  } catch { return res.status(504).json({ error: "AI se jawab nahi mila, dobara try karo" }); }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    console.error("AI image error", r.status, JSON.stringify(d && (d.error || d)).slice(0, 400));
-    const msg = r.status === 429 ? "AI ki free limit poori ho gayi, thodi der baad try karo"
-      : r.status === 404 ? "Image model nahi mila. Render me IMAGE_MODEL me sahi model ka naam daalo"
-      : "AI abhi edit nahi kar paaya, thodi der baad try karo";
-    return res.status(r.status === 429 ? 429 : 502).json({ error: msg });
+
+  const order = (String(process.env.IMAGE_PROVIDER || "").toLowerCase() === "gemini" ? ["gemini", "hf"] : ["hf", "gemini"])
+    .filter(p => (p === "hf" ? hf : gem));
+  let out, firstErr;
+  for (const p of order) {
+    try { out = await (p === "hf" ? editWithHF : editWithGemini)(m[1], m[2], prompt); break; }
+    catch (e) { firstErr = firstErr || e; }
   }
-  const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
-  const img = parts.map(x => x.inlineData || x.inline_data).find(x => x && x.data);
-  if (!img) {
-    const why = parts.map(x => x.text || "").join(" ").trim().slice(0, 200);
-    console.error("AI image: photo nahi mili.", why || JSON.stringify(d.promptFeedback || d.candidates && d.candidates[0] && d.candidates[0].finishReason || ""));
-    return res.status(422).json({ error: "AI is prompt se photo nahi bana paaya. Prompt badal kar try karo" });
-  }
-  res.json({ image: "data:" + (img.mimeType || img.mime_type || "image/png") + ";base64," + img.data });
+  if (!out) return res.status(firstErr.status || 502).json({ error: firstErr.error || "AI abhi edit nahi kar paaya" });
+  res.json({ image: "data:" + out.mime + ";base64," + out.data });
 }));
 
 // ---------- Voice / video calls (WebRTC signaling, memory mein) ----------

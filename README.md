@@ -44,3 +44,11 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
 - Render environment:
   - GEMINI_API_KEY -> zaroori (aistudio.google.com/apikey). Bina key ke sirf purana filter-style chalta hai.
   - IMAGE_MODEL    -> optional, default gemini-2.5-flash-image
+
+## v18.6 changes
+- AI Image Edit ab Hugging Face se bhi chalta hai (Qwen-Image-Edit, fail ho to FLUX.1-Kontext-dev).
+- Render environment:
+  - HF_TOKEN       -> Hugging Face token ("Make calls to Inference Providers" permission)
+  - GEMINI_API_KEY -> optional. Dono ho to pehle Hugging Face, fail ho to Gemini. (Google image models par free quota nahi deta)
+  - IMAGE_PROVIDER=gemini -> order ulta karne ke liye (optional)
+  - HF_IMAGE_MODEL / HF_PROVIDER -> optional (default Qwen/Qwen-Image-Edit, fal-ai)
