@@ -295,14 +295,66 @@ function parseAiPrompt(rawPrompt) {
   return { filter, adj, overlayText };
 }
 
-const TEMPLATES = [
-  { id: "none", name: "Default", kind: "all", filter: "Normal", adj: [100, 100, 100, 0], textStyle: "classic" },
-  { id: "cinema", name: "Cinema Bar", kind: "all", filter: "Cinema", adj: [98, 120, 95, 10], textStyle: "typewriter" },
-  { id: "neon", name: "Neon Frame", kind: "all", filter: "Neon", adj: [106, 118, 155, 0], textStyle: "neon" },
-  { id: "polaroid", name: "Polaroid", kind: "all", filter: "Vintage", adj: [106, 98, 112, 14], textStyle: "box" },
-  { id: "bold", name: "Bold Impact", kind: "all", filter: "Pop", adj: [108, 116, 145, 4], textStyle: "bold" },
-  { id: "sunset", name: "Golden Hour", kind: "all", filter: "Sunset", adj: [108, 108, 135, 16], textStyle: "gradient" }
+const TEMPLATE_GROUPS = [
+  {
+    category: "Trending", mark: "⚡", filter: "Pop", textStyle: "bold", adj: [110, 120, 148, 2], bg: "linear-gradient(135deg,#ff6a00,#ee0979,#3424a8)",
+    items: [
+      ["Beat Flash", "Punchy color for beat-led edits"], ["Quick Cuts", "High-energy creator look"], ["2026 Recap", "Bright year-in-review style"], ["Photo Dump", "Casual social photo look"], ["Glow Up", "Bright before-and-after look"],
+      ["Trending Text", "Bold caption-first style"], ["Motion Zoom", "Punchy zoom-ready color"], ["Beat Drop", "High-contrast music edit look"], ["Mini Vlog", "Clean everyday vlog finish"], ["Memory Mix", "Colorful photo montage look"]
+    ]
+  },
+  {
+    category: "Cinematic", mark: "🎬", filter: "Cinema", textStyle: "typewriter", adj: [98, 122, 92, 12], bg: "linear-gradient(135deg,#090d18,#35445e,#090b12)",
+    items: [
+      ["Dark King", "Deep dramatic contrast"], ["Royal Gold", "Warm luxury gold tone"], ["Blue Neon", "Electric blue creator look"], ["Film Intro", "Classic movie color grade"], ["Slow Mood", "Soft cinematic finish"],
+      ["Hero Entry", "Bold dramatic portrait look"], ["Shadow Play", "Moody low-key finish"], ["Luxury Life", "Rich warm contrast"], ["Epic Reveal", "Dramatic high-impact color"], ["Noir Scene", "Monochrome film mood"]
+    ]
+  },
+  {
+    category: "Love & Friends", mark: "♡", filter: "Dream", textStyle: "gradient", adj: [112, 98, 116, 10], bg: "linear-gradient(135deg,#ff8eb5,#7658c9,#273a82)",
+    items: [
+      ["Best Friends", "Soft bright friendship look"], ["Memory Lane", "Gentle vintage memories"], ["Love Story", "Warm romantic color"], ["Heartbeat", "Soft pink highlight"], ["Forever", "Dreamy pastel finish"],
+      ["Photo Collage", "Bright shared-moment style"], ["Sweet Moments", "Warm gentle tones"], ["Long Distance", "Soft nostalgic finish"], ["Anniversary", "Golden celebration look"], ["Together", "Clean warm photo style"]
+    ]
+  },
+  {
+    category: "Comedy", mark: "😂", filter: "Vivid", textStyle: "bold", adj: [112, 118, 158, 0], bg: "linear-gradient(135deg,#ffb000,#ff5a36,#8b35bb)",
+    items: [
+      ["Funny Zoom", "Bright expressive look"], ["Meme Pop", "High-color meme style"], ["Reaction Face", "Clear punchy portrait"], ["Comedy Punch", "Bold comic contrast"], ["Expectation vs Reality", "Split-story color style"],
+      ["Funny Caption", "Caption-friendly bright look"], ["Cartoon Pop", "Saturated playful finish"], ["Surprise", "Bright reveal style"], ["Fail Moment", "Sharp action-ready look"], ["Laugh Mix", "Colorful comedy montage look"]
+    ]
+  },
+  {
+    category: "Creator", mark: "✦", filter: "Cool", textStyle: "classic", adj: [106, 108, 124, 2], bg: "linear-gradient(135deg,#00b4db,#2864d8,#071a4b)",
+    items: [
+      ["Creator Intro", "Clean personal brand look"], ["Travel Vlog", "Fresh travel colors"], ["Daily Life", "Natural everyday finish"], ["Product Promo", "Crisp product presentation"], ["Business Story", "Professional clean contrast"],
+      ["Before & After", "Clear comparison look"], ["Quick Tutorial", "Bright readable creator style"], ["Photo Story", "Balanced story finish"], ["Profile Intro", "Portrait-focused finish"], ["Clean Slideshow", "Minimal polished color"]
+    ]
+  },
+  {
+    category: "AI & FX Looks", mark: "✧", filter: "Neon", textStyle: "neon", adj: [108, 118, 150, 2], bg: "linear-gradient(135deg,#21105f,#075b91,#07152f)",
+    items: [
+      ["3D Figurine Look", "Glossy vivid portrait color"], ["AI Portrait Glow", "Bright futuristic portrait"], ["Glitch World", "Cool digital color grade"], ["Neon Particles", "Electric neon finish"], ["Dream Effect", "Soft fantasy color"],
+      ["Digital World", "Blue futuristic look"], ["Light Trails", "Vivid night color"], ["Motion Blur Look", "High-energy contrast"], ["Magic Reveal", "Bright fantasy finish"], ["Future Look", "Cool sci-fi color grade"]
+    ]
+  }
 ];
+
+const TEMPLATES = [
+  { id: "none", name: "Original", category: "Basic", note: "Keep your original look", filter: "Normal", adj: [100, 100, 100, 0], textStyle: "classic", mark: "✦", bg: "linear-gradient(135deg,#164eaa,#07152f)" },
+  ...TEMPLATE_GROUPS.flatMap((group, groupIndex) => group.items.map(([name, note], index) => ({
+    id: `bp-${groupIndex}-${index}`,
+    name,
+    category: group.category,
+    note,
+    filter: group.filter,
+    adj: group.adj,
+    textStyle: group.textStyle,
+    mark: group.mark,
+    bg: group.bg
+  })))
+];
+const TEMPLATE_CATEGORIES = ["All", ...TEMPLATE_GROUPS.map(group => group.category), "Basic"];
 
 const TEXT_STYLES = [
   ["classic", "Classic"],
@@ -1049,6 +1101,7 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   const [aiFileInput, setAiFileInput] = useState(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [template, setTemplate] = useState("");
+  const [templateCategory, setTemplateCategory] = useState("All");
   const [textStyle, setTextStyle] = useState("classic");
   const [location, setLocation] = useState("");
   const [locQuery, setLocQuery] = useState("");
@@ -1273,28 +1326,28 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
           </div>
         )}
         {tool === "template" && (
-          <div className="aipanel">
-            <div className="aihead">
-              <b>▣ Template Chuno ({kind.toUpperCase()})</b>
+          <div className="aipanel studio-panel">
+            <div className="studio-topline">
+              <div><span className="studio-kicker">BLUE PREMIUM PRESENTS</span><b className="studio-title">Blue Studio</b><small>Choose a look for your creation</small></div>
               <button type="button" className="fxdone" onClick={() => setTool(null)}>Done</button>
             </div>
-            <div className="aipresets">
-              {TEMPLATES.map(tp => (
-                <button
-                  key={tp.id}
-                  type="button"
-                  className={"aipill" + (template === tp.id ? " on" : "")}
-                  onClick={() => {
-                    setTemplate(tp.id === "none" ? "" : tp.id);
-                    setFilter(tp.filter);
-                    setAdj(tp.adj);
-                    setTextStyle(tp.textStyle);
-                  }}
-                >
-                  {tp.name}
+            <div className="studio-badge-row"><span>▣ {TEMPLATES.length - 1}+ styles</span><span>Photo & video looks</span></div>
+            <div className="studio-category-row" role="tablist" aria-label="Template categories">
+              {TEMPLATE_CATEGORIES.map(category => <button key={category} type="button" className={"studio-category-chip" + (templateCategory === category ? " active" : "")} onClick={() => setTemplateCategory(category)}>{category}</button>)}
+            </div>
+            <div className="studio-template-grid">
+              {TEMPLATES.filter(tp => templateCategory === "All" || tp.category === templateCategory).map(tp => (
+                <button key={tp.id} type="button"
+                  className={"studio-template-card studio-swatch-" + tp.id + (template === (tp.id === "none" ? "" : tp.id) ? " selected" : "")}
+                  aria-pressed={template === (tp.id === "none" ? "" : tp.id)}
+                  onClick={() => { setTemplate(tp.id === "none" ? "" : tp.id); setFilter(tp.filter); setAdj(tp.adj); setTextStyle(tp.textStyle); }}>
+                  <span className="studio-swatch-art" style={{ background: tp.bg, color: tp.color || "#fff" }}><i>{tp.mark}</i><em>BLUE STUDIO</em></span>
+                  <span className="studio-card-info"><b>{tp.name}</b><small>{tp.note}</small></span>
+                  {template === (tp.id === "none" ? "" : tp.id) && <span className="studio-selected">✓</span>}
                 </button>
               ))}
             </div>
+            <p className="studio-footnote">These 60+ presets apply color and text styling to your selected photo or clip. Full multi-clip timelines, automatic beat sync and native MP4 rendering are separate features and are not included in this preset update.</p>
           </div>
         )}
         {tool === "poll" && (
