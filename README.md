@@ -71,3 +71,7 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
 - v18.9.1: Reels ke buttons glass-style round icons (professional line icons), emoji hata diye.
 - v18.10.0: Reel Share ab app ke andar dost ko bhejta hai (chat me reel card, tap par reel khulti). ?reel=ID link bhi khulta hai.
 - v18.11.0: Naya glass-blue Edit Profile screen (Name, Username, Pronouns, Bio, Links, Banners, Gender, Save). server.js me /api/profile/save.
+- v18.12.0: Notifications ab alag full screen page (glass 3D cards, white text, type icons). Bell dabane par khulta hai.
+- v18.13.0: Poora app neela glass theme: white text/icons, glass buttons, cards aur nav. Login/settings dialogs white hi rahe.
+- v18.14.0: Neela theme hata diya. Background white, icons/buttons white glass (halki chamak + shadow). Notifications aur Edit Profile bhi white.
+- v18.15.0: Browser ka upar ka hissa white (theme-color). Naya Template Gallery: 21 templates (Trending, Birthday, Love, Festival, Travel, Party, Quotes, Minimal), template chuno -> photo/video lagao -> story/reel/post.
