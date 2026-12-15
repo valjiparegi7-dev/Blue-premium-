@@ -631,3 +631,56 @@ header.brandtop .bell.on{background:#fff;color:#0c34bd}
 .npage .eph{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;position:static!important;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
 .npage .eph h1{color:#fff;flex:1;text-align:center;font-size:1.4rem}
 .npage .nlist{background:none!important;margin:0!important;padding:0 0 40px!important;min-height:0!important;border-radius:0!important;display:flex;flex-direction:column;gap:12px}
+
+/* ===== White theme + white glass icons ===== */
+:root{--g-bg:linear-gradient(145deg,#ffffff,#eef3fd);--g-bd:rgba(15,29,58,.09);--g-sh:0 8px 18px rgba(15,29,58,.14),0 2px 4px rgba(15,29,58,.06),inset 0 2px 2px #fff,inset 0 -3px 6px rgba(31,79,216,.08)}
+html,body,#root{background:#fff}
+body{background:#fff;color:#0f1d3a}
+/* header: white */
+header.brandtop,header.top{background:rgba(255,255,255,.92);color:#0f1d3a;border-bottom:1px solid #eef1f8}
+header.brandtop b,header.top b{color:#0f1d3a}
+header.brandtop .ghost,header .ghost{color:#0f1d3a}
+.bpills{background:#fff;padding:8px 16px 14px}
+.bpills button{background:linear-gradient(145deg,#fff,#eef3fd);color:#0f1d3a;border:1px solid var(--g-bd);box-shadow:var(--g-sh)}
+.bpills button.on{background:linear-gradient(145deg,#fff,#dfe9ff);border-color:#9db8f5;color:#1f4fd8;box-shadow:0 8px 18px rgba(31,79,216,.22),inset 0 2px 2px #fff}
+.bpills button i{background:#1f4fd8;color:#fff}
+.bpills~.list,.bpills~.tiles,.bpills~.empty{margin-top:0;border-radius:0}
+/* glass icon buttons (white) */
+header .ghost:not(.back):not(.menu),header.top .ghost,header .gbtn,.gbtn,header.brandtop .bell,header .back,header .menu{width:44px;height:44px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--g-bg)!important;color:#0f1d3a!important;border:1px solid var(--g-bd)!important;box-shadow:var(--g-sh)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+header.brandtop .ghost svg,header .ghost svg{width:22px;height:22px}
+header.brandtop .bell.on{background:linear-gradient(145deg,#fff,#dfe9ff)!important;color:#1f4fd8!important}
+header.phdr .ghost.back{font-size:inherit}
+u.badge{background:#ff3b30;color:#fff;border:2px solid #fff}
+/* bottom nav: white glass */
+.nav{background:linear-gradient(145deg,rgba(255,255,255,.96),rgba(240,245,255,.9));border:1px solid rgba(15,29,58,.08);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 12px 30px rgba(15,29,58,.18),inset 0 2px 2px #fff}
+.nav button{color:#0f1d3a;background:none;border:0;box-shadow:none}
+.nav button.on{background:var(--g-bg)!important;color:#1f4fd8!important;box-shadow:var(--g-sh)!important;border:1px solid var(--g-bd)!important}
+.nav button.plus{background:linear-gradient(145deg,#ffffff,#e4edff)!important;color:#1f4fd8!important;border:1px solid rgba(31,79,216,.18)!important;box-shadow:0 12px 24px rgba(31,79,216,.28),inset 0 2px 3px #fff,inset 0 -4px 8px rgba(31,79,216,.12)!important}
+.nav button.plus svg{stroke-width:2.6}
+/* Edit profile + Notifications: white */
+.epage,.npage{background:#fff;color:#0f1d3a}
+.eph h1,.npage .eph h1{color:#0f1d3a}
+.epage .eph .gbtn,.npage .eph .gbtn{background:var(--g-bg)!important;color:#0f1d3a!important;border:1px solid var(--g-bd)!important;box-shadow:var(--g-sh)!important}
+.epring{background:linear-gradient(145deg,#fff,#e6eefc);box-shadow:var(--g-sh)}
+.epcam{background:var(--g-bg);color:#1f4fd8;border:1px solid var(--g-bd);box-shadow:var(--g-sh)}
+.epedit,.epadd,.epsave{background:var(--g-bg);color:#1f4fd8;border:1px solid var(--g-bd);box-shadow:var(--g-sh)}
+.epsave{color:#fff;background:linear-gradient(145deg,#3b7bff,#1f4fd8);border-color:rgba(31,79,216,.4)}
+.epr{background:var(--g-bg);border:1px solid var(--g-bd);box-shadow:var(--g-sh);backdrop-filter:none}
+.epi{background:#fff;color:#1f4fd8;box-shadow:var(--g-sh)}
+.epb small{color:#6b7794}
+.epb input,.epb textarea,.epb select{color:#0f1d3a;background:transparent;border:0}
+.epb input::placeholder,.epb textarea::placeholder{color:#9aa6c0}
+.epro{color:#0f1d3a}.epnote{color:#6b7794}
+.epbn{color:#fff}
+.nrow{background:var(--g-bg);color:#0f1d3a;border:1px solid var(--g-bd);box-shadow:var(--g-sh);backdrop-filter:none}
+.nrow.unread{border-color:#9db8f5;box-shadow:0 8px 18px rgba(31,79,216,.2),inset 0 2px 2px #fff}
+.nic{background:var(--g-bg);color:#1f4fd8;border:1px solid var(--g-bd);box-shadow:var(--g-sh)}
+.nic svg{filter:none}
+.nt,.nt b{color:#0f1d3a}.nts{color:#6b7794}.ndot{background:#1f4fd8;box-shadow:0 0 8px rgba(31,79,216,.6)}.nempty{color:#6b7794}
+.bpills~.nlist{background:none}
+/* chat / AI / misc white glass */
+.aibig,.aibadge{background:var(--g-bg);border:1px solid var(--g-bd);box-shadow:var(--g-sh)}
+.aibig svg,.aibadge svg{color:#1f4fd8}
+.aiform button,.icon,.mini.alt{background:var(--g-bg);color:#1f4fd8;border:1px solid var(--g-bd);box-shadow:var(--g-sh)}
+.m.me{background:linear-gradient(145deg,#3b7bff,#1f4fd8);color:#fff}
+header.brandtop .ghost.bell{position:relative}
