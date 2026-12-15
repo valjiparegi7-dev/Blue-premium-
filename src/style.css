@@ -724,3 +724,19 @@ header.brandtop .ghost.bell{position:relative}
 .tplmodes button.on{background:#1f4fd8;color:#fff}
 .tpluse{padding:15px;border-radius:999px;font-size:1.05rem;background:linear-gradient(145deg,#3b7bff,#1f4fd8);color:#fff;border:0}
 .tpluse:disabled{background:#cbd5e1;color:#fff}
+
+/* story: kisne dekha + delete */
+.sowner{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px 16px max(16px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.65))}
+.sowner button{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;color:#fff;background:linear-gradient(145deg,rgba(255,255,255,.3),rgba(255,255,255,.1));border:1px solid rgba(255,255,255,.45);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 6px 16px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.5);font-size:.95rem}
+.sowner button svg{width:20px;height:20px}
+.sowner .sviews b{font-size:1rem}
+.svsheet{position:absolute;left:0;right:0;bottom:0;max-height:65%;display:flex;flex-direction:column;background:#fff;color:#0f1d3a;border-radius:20px 20px 0 0;z-index:8;box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.svsheet header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #e3e9f5;background:none;color:#0f1d3a}
+.svsheet header .ghost{background:none!important;color:#0f1d3a!important;box-shadow:none!important;border:0!important}
+.svlist{overflow-y:auto;padding:4px 16px 18px}
+.svrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #eef1f8}
+.svrow small{color:#6b7794}
+.svsheet .muted{color:#6b7794;padding:14px 0}
+.rviews{display:flex;align-items:center;gap:6px}.rviews svg{width:16px;height:16px}
+.rviewline{color:#6b7794;font-size:.85rem}
+.tile span{font-size:.8rem}

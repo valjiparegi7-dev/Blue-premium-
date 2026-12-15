@@ -479,16 +479,31 @@ async function cloudUpload(file, kind) {
   return d.secure_url;
 }
 
-function StoryViewer({ groups, start, token, onClose }) {
-  const [gi, setGi] = useState(() => Math.max(0, Math.min(start || 0, (groups && groups.length ? groups.length - 1 : 0))));
+function StoryViewer({ groups: groups0, start, token, onClose }) {
+  const [groups, setGroups] = useState(groups0);
+  const [gi, setGi] = useState(() => Math.max(0, Math.min(start || 0, (groups0 && groups0.length ? groups0.length - 1 : 0))));
   const [ii, setIi] = useState(0);
+  const [sheet, setSheet] = useState(false);
+  const [viewers, setViewers] = useState(null);
   const g = groups && groups[gi], it = g && g.items && g.items[ii];
   useEffect(() => {
     if (!it) return;
     const s = saved.get("gs_seen", []);
     if (!s.includes(it.id)) saved.set("gs_seen", [...s, it.id].slice(-300));
-    if (it.type === "image") { const t = setTimeout(next, 5000); return () => clearTimeout(t); }
-  }, [gi, ii, it && it.id]);
+    if (it.mine) { setViewers(null); call("/story/viewers", { story: it.id }, token).then(d => setViewers(d.viewers)).catch(() => setViewers([])); }
+    else call("/story/view", { story: it.id }, token).catch(() => {});
+    if (it.type === "image" && !sheet) { const t = setTimeout(next, 5000); return () => clearTimeout(t); }
+  }, [gi, ii, it && it.id, sheet]);
+  async function delStory() {
+    if (!confirm("Ye story delete karni hai?")) return;
+    try { await call("/story/delete", { story: it.id }, token); } catch (e) { return alert(e.message); }
+    setSheet(false);
+    const left = groups.map((x, k) => k === gi ? { ...x, items: x.items.filter(y => y.id !== it.id) } : x).filter(x => x.items.length);
+    if (!left.length) return onClose();
+    setGroups(left);
+    if (!left[gi] || left[gi].username !== g.username) { setGi(Math.min(gi, left.length - 1)); setIi(0); }
+    else setIi(Math.min(ii, left[gi].items.length - 1));
+  }
   if (!g || !it) return null;
   function applyPreset(p) {
     setFilter(p.filter);
@@ -569,6 +584,24 @@ function StoryViewer({ groups, start, token, onClose }) {
           {it.audience === "close" && <div className="cflabel">⭐ Close friends</div>}
         </div>
       </div>
+      {it.mine && (
+        <div className="sowner" onClick={e => e.stopPropagation()}>
+          <button className="sviews" onClick={() => setSheet(true)}>{RI.eye}<b>{viewers ? viewers.length : "…"}</b><span>dekha</span></button>
+          <button className="sdel" onClick={delStory} aria-label="Story delete karo">{RI.trash}<span>Delete</span></button>
+        </div>
+      )}
+      {sheet && (
+        <div className="svsheet" onClick={e => e.stopPropagation()}>
+          <header><b>Story kisne dekhi ({viewers ? viewers.length : 0})</b><button className="ghost" onClick={() => setSheet(false)} aria-label="Band karo">{RI.close}</button></header>
+          <div className="svlist">
+            {!viewers && <p className="muted small">Load ho raha hai…</p>}
+            {viewers && !viewers.length && <p className="muted small">Abhi kisi ne nahi dekhi.</p>}
+            {(viewers || []).map(v => (
+              <div key={v.username} className="svrow"><Avatar name={v.username} ver={v.photoVer} token={token} /><span className="shname"><Name u={v.username} /></span><small>{fmt(v.t)}</small></div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -580,6 +613,7 @@ function ReelCard({ r, session, go, onUpdate, onDelete }) {
   const vPause = () => { if (ar.current) ar.current.pause(); };
   const vTime = () => { if (ar.current && vr.current && vr.current.currentTime < 0.3 && ar.current.currentTime > 1) ar.current.currentTime = 0; };
   const toggleMusic = () => { if (!ar.current) return; if (playing) ar.current.pause(); else ar.current.play().catch(() => {}); setPlaying(!playing); };
+  useEffect(() => { call("/reel/view", { reel: r.id }, session.token).then(d => onUpdate(r.id, { views: d.views })).catch(() => {}); }, [r.id]);
   const [open, setOpen] = useState(false);
   const [cm, setCm] = useState(null);
   const [text, setText] = useState("");
@@ -630,6 +664,7 @@ function ReelCard({ r, session, go, onUpdate, onDelete }) {
       <div className="rbody">
         <b>{r.title}</b>
         {r.desc && <p className="rdesc">{linkify(r.desc)}</p>}
+        <p className="rdesc rviewline">👁 {r.hideCounts ? "Views" : (r.views || 0) + " views"}</p>
         <div className="racts">
           <button className={r.mine === 1 ? "on" : ""} onClick={() => react(1)}>👍 {r.hideCounts ? "" : r.likes}</button>
           <button className={r.mine === -1 ? "on" : ""} onClick={() => react(-1)}>👎 {r.hideCounts ? "" : r.dislikes}</button>
@@ -673,6 +708,7 @@ const RI = {
   mute: svg(<><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M17 9l5 6M22 9l-5 6" /></>),
   back: svg(<path d="M15 5l-7 7 7 7" />),
   close: svg(<path d="M6 6l12 12M18 6L6 18" />),
+  eye: svg(<><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>),
   userplus: svg(<><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6" /></>),
   gear: svg(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>),
   user: svg(<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>),
@@ -772,6 +808,12 @@ function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, on
       setOpen(false); setShareOpen(false);
     }
   }, [active, near, loaded]);
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (!active || !loaded || viewed.current) return;
+    viewed.current = true;
+    call("/reel/view", { reel: r.id }, session.token).then(d => onUpdate(r.id, { views: d.views })).catch(() => {});
+  }, [active, loaded]);
   useEffect(() => {
     if (vr.current) vr.current.muted = muted || hasMusic;
     if (ar.current) ar.current.muted = muted;
@@ -859,6 +901,7 @@ function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, on
           </button>
           <b className="rt">{r.title}</b>
           {r.desc && <div className={"rd" + (longDesc ? " open" : "")} onClick={() => setLongDesc(v => !v)}>{linkify(r.desc)}</div>}
+          <div className="rmusic rviews">{RI.eye}<span>{r.hideCounts ? "Views" : (r.views || 0) + " views"}</span></div>
           {hasMusic && <div className="rmusic">🎵 {r.music.name}</div>}
           {err && <div className="rerr">{err}</div>}
         </div>
@@ -1914,7 +1957,7 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }
           <div className="tiles">
             {(vreels || []).map(z => (
               <button key={z.id} className="tile" onClick={() => go({ type: "reelfeed", items: vreels, start: vreels.indexOf(z), more: true })}>
-                <img src={thumbOf(z.url, z.kind)} alt={z.title} style={mstyle(z.filter, z.adj)} /><span>▶</span>
+                <img src={thumbOf(z.url, z.kind)} alt={z.title} style={mstyle(z.filter, z.adj)} /><span>▶ {z.views || 0}</span>
               </button>
             ))}
           </div>
@@ -2203,7 +2246,7 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
         <div className="tiles">
           {shown.map(z => (
             <button key={z.id} className="tile" onClick={() => go({ type: "reelfeed", items: shown.map(x => x.id), start: shown.indexOf(z), more: false })}>
-              <img src={thumbOf(z.url, z.kind)} alt={z.title} style={mstyle(z.filter, z.adj)} /><span>{z.kind === "photo" ? "▣" : "▶"}</span>
+              <img src={thumbOf(z.url, z.kind)} alt={z.title} style={mstyle(z.filter, z.adj)} /><span>{z.kind === "photo" ? "▣" : "▶"} {z.views || 0}</span>
             </button>
           ))}
         </div>
