@@ -413,14 +413,55 @@ app.post("/api/story/feed", auth, h(async (req, res) => {
     if (u !== req.user && !(await canSeeStory(req.user, u))) continue;
     const closeOk = u === req.user || (await store.find("close", { from: u, to: req.user })).length > 0;
     const items = (await store.find("stories", { user: u })).filter(x => x.t > since && (x.audience !== "close" || closeOk)).sort((a, b) => a.t - b.t)
-      .map(({ _id, user, ...rest }) => ({ id: _id, ...rest }));
+      .map(({ _id, user, ...rest }) => ({ id: _id, mine: u === req.user, ...rest }));
     if (items.length) groups.push({ username: u, items });
   }
   const v = await store.photoVers(groups.map(g => g.username));
   res.json({ groups: groups.map(g => ({ ...g, photoVer: v[g.username] })) });
 }));
 
+
+// ---------- Story views / delete, Reel views ----------
+app.post("/api/story/view", auth, h(async (req, res) => {
+  const id = String(req.body.story || "");
+  const st = (await store.find("stories", { _id: id }))[0];
+  if (!st || st.user === req.user || !(await canSeeStory(req.user, st.user))) return res.json({ ok: true });
+  const vid = id + ":" + req.user;
+  if (!(await store.find("storyviews", { _id: vid })).length) await store.put("storyviews", vid, { story: id, owner: st.user, user: req.user, t: Date.now() });
+  res.json({ ok: true });
+}));
+
+app.post("/api/story/viewers", auth, h(async (req, res) => {
+  const id = String(req.body.story || "");
+  const st = (await store.find("stories", { _id: id }))[0];
+  if (!st || st.user !== req.user) return res.status(403).json({ error: "Ye aapki story nahi hai" });
+  const rows = (await store.find("storyviews", { story: id })).sort((a, b) => b.t - a.t);
+  const v = await store.photoVers(rows.map(r => r.user));
+  res.json({ viewers: rows.map(r => ({ username: r.user, t: r.t, photoVer: v[r.user] })) });
+}));
+
+app.post("/api/story/delete", auth, h(async (req, res) => {
+  const id = String(req.body.story || "");
+  const st = (await store.find("stories", { _id: id }))[0];
+  if (!st || st.user !== req.user) return res.status(403).json({ error: "Ye story aap delete nahi kar sakte" });
+  await store.del("stories", id);
+  for (const r of await store.find("storyviews", { story: id })) await store.del("storyviews", r._id);
+  res.json({ ok: true });
+}));
+
+app.post("/api/reel/view", auth, h(async (req, res) => {
+  const id = String(req.body.reel || "");
+  const r = (await store.find("reels", { _id: id }))[0];
+  if (!r) return res.status(404).json({ error: "Reel nahi mili" });
+  if (r.user !== req.user && await canSeeUser(req.user, r.user)) {
+    const vid = id + ":" + req.user;
+    if (!(await store.find("reelviews", { _id: vid })).length) await store.put("reelviews", vid, { reel: id, user: req.user, t: Date.now() });
+  }
+  res.json({ views: (await store.find("reelviews", { reel: id })).length });
+}));
+
 async function reelView(r, me) {
+  const views = (await store.find("reelviews", { reel: r._id })).length;
   const rx = await store.find("reactions", { reel: r._id });
   const cm = await store.find("comments", { reel: r._id });
   const mine = rx.find(x => x.user === me);
@@ -429,7 +470,7 @@ async function reelView(r, me) {
     kind: r.kind || "video", adj: r.adj || "", music: r.music || null, trim: r.trim || null, text: r.text || "", sticker: r.sticker || "",
     template: r.template || "", textStyle: r.textStyle || "classic", location: r.location || "", poll: r.poll || null,
     likes: rx.filter(x => x.v === 1).length, dislikes: rx.filter(x => x.v === -1).length,
-    comments: cm.length, mine: mine ? mine.v : 0 };
+    comments: cm.length, views, mine: mine ? mine.v : 0 };
 }
 const blockedWith = async me => new Set([
   ...(await store.find("blocks", { from: me })).map(b => b.to),
@@ -487,7 +528,9 @@ app.post("/api/reel/user", auth, h(async (req, res) => {
     for (const r of all.filter(r => likedIds.has(r._id) && !bl.has(r.user)).sort((a, b) => b.t - a.t)) if (await canSeeUser(req.user, r.user)) out.push(r);
     list = out;
   }
-  res.json({ reels: list.map(r => ({ id: r._id, url: r.url, title: r.title, filter: r.filter, kind: r.kind || "video", adj: r.adj || "" })) });
+  const out = [];
+  for (const r of list) out.push({ id: r._id, url: r.url, title: r.title, filter: r.filter, kind: r.kind || "video", adj: r.adj || "", views: (await store.find("reelviews", { reel: r._id })).length });
+  res.json({ reels: out });
 }));
 
 app.post("/api/reel/react", auth, h(async (req, res) => {
@@ -562,7 +605,7 @@ app.post("/api/story/user", auth, h(async (req, res) => {
   const since = Date.now() - 24 * 3600 * 1000;
   const closeOk = u === req.user || (await store.find("close", { from: u, to: req.user })).length > 0;
   const items = (await store.find("stories", { user: u })).filter(x => x.t > since && (x.audience !== "close" || closeOk)).sort((a, b) => a.t - b.t)
-    .map(({ _id, user, ...rest }) => ({ id: _id, ...rest }));
+    .map(({ _id, user, ...rest }) => ({ id: _id, mine: u === req.user, ...rest }));
   if (!items.length) return res.json({ group: null });
   const v = await store.photoVers([u]);
   res.json({ group: { username: u, photoVer: v[u], items } });
