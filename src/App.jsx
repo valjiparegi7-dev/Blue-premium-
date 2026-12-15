@@ -1100,6 +1100,8 @@ function MusicPicker({ token, selected, onSelect, onClose, full }) {
     try { setList((await call("/music/search", { q }, token)).tracks); } catch (e) { setErr(e.message); setList([]); }
   }
   useEffect(() => { search(""); }, []);
+  const [tab, setTab] = useState("all");
+  const shown = (list || []).filter(t => tab === "all" || (tab === "community" ? t.community : !t.community));
   return (
     <div className={"musicpanel" + (full ? " full" : "")}>
       <div className="mhead">
@@ -1109,21 +1111,22 @@ function MusicPicker({ token, selected, onSelect, onClose, full }) {
         <button onClick={() => { setPrev(""); onClose(); }}>{full ? "✕" : "Done"}</button>
       </div>
       {full && <p className="muted small mnote">Music library se gaana chuno, phir apni photo/video chunna hoga.</p>}
+      <div className="mtabs">{[["all", "Sab"], ["community", "👥 Community"], ["lib", "Library"]].map(([k, n]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{n}</button>)}</div>
       {err && <p className="err">{err}</p>}
       <div className="mlist">
         {list === null && !err && <p className="muted small">Music library load ho rahi hai…</p>}
-        {(list || []).map(t => {
+        {shown.map(t => {
           const sel = selected && selected.id === t.id;
           return (
             <div key={t.id} className="mrow">
               {t.image ? <img src={t.image} alt="" /> : <span className="mph">🎵</span>}
-              <div className="grow"><b>{t.name}</b><small>{t.artist}</small></div>
+              <div className="grow"><b>{t.name}</b><small>{t.community ? "👥 Community • " + t.uses + " baar use" : t.artist}{t.community && t.artist ? " • " + t.artist : ""}</small></div>
               <button onClick={() => setPrev(prev === t.id ? "" : t.id)} aria-label="Preview">{prev === t.id ? "⏸" : "▶"}</button>
               <button className={sel ? "sel" : ""} onClick={() => { setPrev(""); onSelect(sel ? null : { id: t.id, url: t.audio, name: t.name, artist: t.artist }); }}>{sel ? "✓" : "Use"}</button>
             </div>
           );
         })}
-        {list && !list.length && !err && <p className="muted small">Kuch nahi mila.</p>}
+        {list && !shown.length && !err && <p className="muted small">{tab === "community" ? "Abhi community me koi gaana nahi. Story/reel me gaana lagaoge to yahan aayega." : "Kuch nahi mila."}</p>}
       </div>
       {prev && <audio src={resolveAudioSrc((list || []).find(x => x.id === prev)?.audio, prev)} autoPlay onEnded={() => setPrev("")} />}
     </div>

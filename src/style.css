@@ -740,3 +740,7 @@ header.brandtop .ghost.bell{position:relative}
 .rviews{display:flex;align-items:center;gap:6px}.rviews svg{width:16px;height:16px}
 .rviewline{color:#6b7794;font-size:.85rem}
 .tile span{font-size:.8rem}
+
+.mtabs{display:flex;gap:8px;padding:6px 0 8px;overflow-x:auto}
+.mtabs button{flex:none;padding:7px 14px;border-radius:999px;font-size:.85rem;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3);box-shadow:none}
+.mtabs button.on{background:#fff;color:#0f1d3a}
