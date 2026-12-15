@@ -76,3 +76,4 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
 - v18.14.0: Neela theme hata diya. Background white, icons/buttons white glass (halki chamak + shadow). Notifications aur Edit Profile bhi white.
 - v18.15.0: Browser ka upar ka hissa white (theme-color). Naya Template Gallery: 21 templates (Trending, Birthday, Love, Festival, Travel, Party, Quotes, Minimal), template chuno -> photo/video lagao -> story/reel/post.
 - v18.16.0: Story kisne dekhi (viewers list), story delete, reel views count. server.js: /api/story/view, /story/viewers, /story/delete, /reel/view.
+- v18.17.0: Community music library: story/reel me lagaya gaana sabke liye Music library (👥 Community tab) me aa jata hai, use count ke saath.

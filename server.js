@@ -398,6 +398,7 @@ app.post("/api/story/create", auth, h(async (req, res) => {
       : null,
     t: Date.now()
   });
+  await addToLibrary(cleanMusic(b.music));
   const mn = cleanUser(b.mention).replace(/[^a-z0-9_]/g, "").slice(0, 20);
   if (mn && (await store.getUser(mn))) await notify(mn, req.user, "mention", { where: "story" });
   res.json({ ok: true });
@@ -493,6 +494,7 @@ app.post("/api/reel/create", auth, h(async (req, res) => {
       ? { q: String(b.poll.q).trim().slice(0, 120), opts: b.poll.opts.map(x => String(x || "").trim().slice(0, 50)).filter(Boolean).slice(0, 4) }
       : null,
     t: Date.now() });
+  await addToLibrary(cleanMusic(b.music));
   res.json({ ok: true });
 }));
 
@@ -667,6 +669,18 @@ const cleanMusic = m => (m && typeof m.url === "string" && m.url.length < 120000
   ? { url: m.url, name: String(m.name || "").slice(0, 60), artist: String(m.artist || "").slice(0, 40) } : null;
 const cleanTrim = t => (Array.isArray(t) && t.length === 2 && t.every(n => typeof n === "number" && n >= 0 && n < 36000) && t[1] > t[0]) ? [t[0], t[1]] : null;
 
+// Community music library: jo gaana koi bhi story/reel me lagaye, wo sabke liye library me aa jata hai.
+const libId = url => "lib-" + crypto.createHash("sha1").update(url).digest("hex").slice(0, 12);
+async function addToLibrary(m) {
+  if (!m || !m.url || m.url.startsWith("builtin://")) return;
+  const id = libId(m.url);
+  try {
+    const ex = (await store.find("musiclib", { _id: id }))[0];
+    if (ex) await store.put("musiclib", id, { ...ex, uses: (ex.uses || 1) + 1, last: Date.now() });
+    else await store.put("musiclib", id, { url: m.url, name: m.name || "Untitled", artist: m.artist || "", uses: 1, t: Date.now(), last: Date.now() });
+  } catch {}
+}
+
 // Music library: Jamendo (free, legal music). Set JAMENDO_ID in Render environment.
 const BUILTIN_TRACKS = [
   { id: "bp-1", name: "Blue Vibes Beat", artist: "Blue Studio", mood: "chill pop beat", image: "" },
@@ -690,9 +704,15 @@ app.post("/api/music/search", auth, h(async (req, res) => {
       tracks = (d.results || []).filter(t => t.audio).map(t => ({ id: "jam-" + t.id, name: t.name, artist: t.artist_name, audio: t.audio, image: t.image || "" }));
     } catch {}
   }
+  // community: logon ne jo gaane story/reel me lagaye
+  let comm = (await store.find("musiclib", {})).filter(t => !q || (t.name || "").toLowerCase().includes(q) || (t.artist || "").toLowerCase().includes(q))
+    .sort((a, b) => (b.uses || 0) - (a.uses || 0) || (b.last || 0) - (a.last || 0)).slice(0, 40)
+    .map(t => ({ id: t._id, name: t.name, artist: t.artist, audio: t.url, image: "", community: true, uses: t.uses || 1 }));
+  const seen = new Set(tracks.map(t => t.audio));
+  comm = comm.filter(t => !seen.has(t.audio));
   const built = BUILTIN_TRACKS.filter(t => !q || t.name.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || t.mood.includes(q))
     .map(t => ({ id: t.id, name: t.name, artist: t.artist, audio: "builtin://" + t.id, image: t.image }));
-  res.json({ tracks: [...tracks, ...built] });
+  res.json({ tracks: [...comm, ...tracks, ...built] });
 }));
 
 // ---------- Followers / Following lists ----------
