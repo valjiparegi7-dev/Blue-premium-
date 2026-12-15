@@ -330,6 +330,8 @@ app.post("/api/profile/get", auth, h(async (req, res) => {
   const following = await store.find("follows", { from: u });
   res.json({
     username: u, bio: doc.bio || "", photoVer: doc.photoVer || 0,
+    name: doc.name || "", pronouns: doc.pronouns || "", links: doc.links || [], banner: doc.banner || "",
+    ...(u === req.user ? { gender: doc.gender || "" } : {}),
     followers: followers.length, following: following.length,
     iFollow: followers.some(f => f.from === req.user), followsMe: following.some(f => f.to === req.user),
     iBlocked: await isBlocked(req.user, u), isMe: u === req.user,
@@ -338,6 +340,30 @@ app.post("/api/profile/get", auth, h(async (req, res) => {
     reels: (doc.private && u !== req.user && !followers.some(f => f.from === req.user)) ? 0 : (await store.find("reels", { user: u })).length,
     ...(u === req.user ? await myTotals(u) : {})
   });
+}));
+
+const BANNERS = ["", "ocean", "aurora", "sunset", "night", "royal"];
+const GENDERS = ["", "male", "female", "other", "none"];
+app.post("/api/profile/save", auth, h(async (req, res) => {
+  const b = req.body, patch = {};
+  if ("name" in b) patch.name = String(b.name || "").trim().slice(0, 30);
+  if ("pronouns" in b) patch.pronouns = String(b.pronouns || "").trim().slice(0, 20);
+  if ("bio" in b) patch.bio = String(b.bio || "").trim().slice(0, 150);
+  if ("gender" in b) patch.gender = GENDERS.includes(b.gender) ? b.gender : "";
+  if ("banner" in b) patch.banner = BANNERS.includes(b.banner) ? b.banner : "";
+  if ("links" in b) {
+    const out = [];
+    for (const l of Array.isArray(b.links) ? b.links.slice(0, 3) : []) {
+      let u = String(l || "").trim().slice(0, 200);
+      if (!u) continue;
+      if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+      if (!/^https?:\/\/[^\s]+\.[^\s]+$/i.test(u)) return res.status(400).json({ error: "Link sahi nahi hai: " + u.slice(0, 40) });
+      out.push(u);
+    }
+    patch.links = out;
+  }
+  await store.update(req.user, patch);
+  res.json({ ok: true });
 }));
 
 app.post("/api/profile/bio", auth, h(async (req, res) => {

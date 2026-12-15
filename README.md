@@ -70,11 +70,4 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
 - Aakhir ke paas naye reels apne aap load hote hain. ← se wapas Reels tab par.
 - v18.9.1: Reels ke buttons glass-style round icons (professional line icons), emoji hata diye.
 - v18.10.0: Reel Share ab app ke andar dost ko bhejta hai (chat me reel card, tap par reel khulti). ?reel=ID link bhi khulta hai.
-
-
-## v19.0.0 – Blue Studio 60+ Style Presets
-- Replaced the small starter template list with 60+ named style presets plus Original.
-- Added category filters: Trending, Cinematic, Love & Friends, Comedy, Creator, AI & FX Looks, and Basic.
-- Presets apply the existing supported color filter, adjustment values, and text style to the selected media.
-- These are visual style presets, not full timeline/beat-sync templates. Multi-clip editing, beat detection, and native MP4 rendering remain future work.
-- Trend-inspired categories are creative suggestions, not a guarantee that a style is currently viral.
+- v18.11.0: Naya glass-blue Edit Profile screen (Name, Username, Pronouns, Bio, Links, Banners, Gender, Save). server.js me /api/profile/save.
