@@ -211,6 +211,7 @@ export default function App() {
   if (view && view.type === "profile") page = <ProfileView key={view.user} session={session} user={view.user} onBack={back} go={setView} onAuthFail={logout} />;
   else if (view && view.type === "reel") page = <ReelPage session={session} id={view.id} onBack={back} go={setView} />;
   else if (view && view.type === "reelfeed") page = <ReelFeed session={session} items={view.items} start={view.start} more={view.more} onBack={back} go={setView} />;
+  else if (view && view.type === "editprofile") page = <EditProfile session={session} onBack={back} go={setView} onAuthFail={logout} />;
   else if (view && view.type === "settings") page = <Settings session={session} onBack={back} onLogout={logout} onLang={changeLang} />;
   else if (tab === "home") page = <MessagesTab session={session} go={setView} onAuthFail={logout} nc={nc} onRead={() => setNc(0)} toSearch={() => { setView(null); setTab("search"); }} toCreate={() => { setView(null); setTab("create"); }} />;
   else if (tab === "ai") page = <AIChat session={session} />;
@@ -295,66 +296,14 @@ function parseAiPrompt(rawPrompt) {
   return { filter, adj, overlayText };
 }
 
-const TEMPLATE_GROUPS = [
-  {
-    category: "Trending", mark: "⚡", filter: "Pop", textStyle: "bold", adj: [110, 120, 148, 2], bg: "linear-gradient(135deg,#ff6a00,#ee0979,#3424a8)",
-    items: [
-      ["Beat Flash", "Punchy color for beat-led edits"], ["Quick Cuts", "High-energy creator look"], ["2026 Recap", "Bright year-in-review style"], ["Photo Dump", "Casual social photo look"], ["Glow Up", "Bright before-and-after look"],
-      ["Trending Text", "Bold caption-first style"], ["Motion Zoom", "Punchy zoom-ready color"], ["Beat Drop", "High-contrast music edit look"], ["Mini Vlog", "Clean everyday vlog finish"], ["Memory Mix", "Colorful photo montage look"]
-    ]
-  },
-  {
-    category: "Cinematic", mark: "🎬", filter: "Cinema", textStyle: "typewriter", adj: [98, 122, 92, 12], bg: "linear-gradient(135deg,#090d18,#35445e,#090b12)",
-    items: [
-      ["Dark King", "Deep dramatic contrast"], ["Royal Gold", "Warm luxury gold tone"], ["Blue Neon", "Electric blue creator look"], ["Film Intro", "Classic movie color grade"], ["Slow Mood", "Soft cinematic finish"],
-      ["Hero Entry", "Bold dramatic portrait look"], ["Shadow Play", "Moody low-key finish"], ["Luxury Life", "Rich warm contrast"], ["Epic Reveal", "Dramatic high-impact color"], ["Noir Scene", "Monochrome film mood"]
-    ]
-  },
-  {
-    category: "Love & Friends", mark: "♡", filter: "Dream", textStyle: "gradient", adj: [112, 98, 116, 10], bg: "linear-gradient(135deg,#ff8eb5,#7658c9,#273a82)",
-    items: [
-      ["Best Friends", "Soft bright friendship look"], ["Memory Lane", "Gentle vintage memories"], ["Love Story", "Warm romantic color"], ["Heartbeat", "Soft pink highlight"], ["Forever", "Dreamy pastel finish"],
-      ["Photo Collage", "Bright shared-moment style"], ["Sweet Moments", "Warm gentle tones"], ["Long Distance", "Soft nostalgic finish"], ["Anniversary", "Golden celebration look"], ["Together", "Clean warm photo style"]
-    ]
-  },
-  {
-    category: "Comedy", mark: "😂", filter: "Vivid", textStyle: "bold", adj: [112, 118, 158, 0], bg: "linear-gradient(135deg,#ffb000,#ff5a36,#8b35bb)",
-    items: [
-      ["Funny Zoom", "Bright expressive look"], ["Meme Pop", "High-color meme style"], ["Reaction Face", "Clear punchy portrait"], ["Comedy Punch", "Bold comic contrast"], ["Expectation vs Reality", "Split-story color style"],
-      ["Funny Caption", "Caption-friendly bright look"], ["Cartoon Pop", "Saturated playful finish"], ["Surprise", "Bright reveal style"], ["Fail Moment", "Sharp action-ready look"], ["Laugh Mix", "Colorful comedy montage look"]
-    ]
-  },
-  {
-    category: "Creator", mark: "✦", filter: "Cool", textStyle: "classic", adj: [106, 108, 124, 2], bg: "linear-gradient(135deg,#00b4db,#2864d8,#071a4b)",
-    items: [
-      ["Creator Intro", "Clean personal brand look"], ["Travel Vlog", "Fresh travel colors"], ["Daily Life", "Natural everyday finish"], ["Product Promo", "Crisp product presentation"], ["Business Story", "Professional clean contrast"],
-      ["Before & After", "Clear comparison look"], ["Quick Tutorial", "Bright readable creator style"], ["Photo Story", "Balanced story finish"], ["Profile Intro", "Portrait-focused finish"], ["Clean Slideshow", "Minimal polished color"]
-    ]
-  },
-  {
-    category: "AI & FX Looks", mark: "✧", filter: "Neon", textStyle: "neon", adj: [108, 118, 150, 2], bg: "linear-gradient(135deg,#21105f,#075b91,#07152f)",
-    items: [
-      ["3D Figurine Look", "Glossy vivid portrait color"], ["AI Portrait Glow", "Bright futuristic portrait"], ["Glitch World", "Cool digital color grade"], ["Neon Particles", "Electric neon finish"], ["Dream Effect", "Soft fantasy color"],
-      ["Digital World", "Blue futuristic look"], ["Light Trails", "Vivid night color"], ["Motion Blur Look", "High-energy contrast"], ["Magic Reveal", "Bright fantasy finish"], ["Future Look", "Cool sci-fi color grade"]
-    ]
-  }
-];
-
 const TEMPLATES = [
-  { id: "none", name: "Original", category: "Basic", note: "Keep your original look", filter: "Normal", adj: [100, 100, 100, 0], textStyle: "classic", mark: "✦", bg: "linear-gradient(135deg,#164eaa,#07152f)" },
-  ...TEMPLATE_GROUPS.flatMap((group, groupIndex) => group.items.map(([name, note], index) => ({
-    id: `bp-${groupIndex}-${index}`,
-    name,
-    category: group.category,
-    note,
-    filter: group.filter,
-    adj: group.adj,
-    textStyle: group.textStyle,
-    mark: group.mark,
-    bg: group.bg
-  })))
+  { id: "none", name: "Default", kind: "all", filter: "Normal", adj: [100, 100, 100, 0], textStyle: "classic" },
+  { id: "cinema", name: "Cinema Bar", kind: "all", filter: "Cinema", adj: [98, 120, 95, 10], textStyle: "typewriter" },
+  { id: "neon", name: "Neon Frame", kind: "all", filter: "Neon", adj: [106, 118, 155, 0], textStyle: "neon" },
+  { id: "polaroid", name: "Polaroid", kind: "all", filter: "Vintage", adj: [106, 98, 112, 14], textStyle: "box" },
+  { id: "bold", name: "Bold Impact", kind: "all", filter: "Pop", adj: [108, 116, 145, 4], textStyle: "bold" },
+  { id: "sunset", name: "Golden Hour", kind: "all", filter: "Sunset", adj: [108, 108, 135, 16], textStyle: "gradient" }
 ];
-const TEMPLATE_CATEGORIES = ["All", ...TEMPLATE_GROUPS.map(group => group.category), "Basic"];
 
 const TEXT_STYLES = [
   ["classic", "Classic"],
@@ -670,6 +619,17 @@ const RI = {
   mute: svg(<><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M17 9l5 6M22 9l-5 6" /></>),
   back: svg(<path d="M15 5l-7 7 7 7" />),
   close: svg(<path d="M6 6l12 12M18 6L6 18" />),
+  gear: svg(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>),
+  user: svg(<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>),
+  at: svg(<><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></>),
+  info: svg(<><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></>),
+  link: svg(<><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" /><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" /></>),
+  image: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-9 9" /></>),
+  gender: svg(<><circle cx="10" cy="14" r="5" /><path d="M14 10l6-6M15 4h5v5" /></>),
+  cam: svg(<><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>),
+  check: svg(<path d="M5 12.5l4.5 4.5L19 7" />),
+  chev: svg(<path d="M9 5l7 7-7 7" />),
+  pen: svg(<path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" />),
 };
 const reelLink = r => location.origin + "/?reel=" + r.id;
 function ShareSheet({ session, reel, onClose }) {
@@ -1101,7 +1061,6 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   const [aiFileInput, setAiFileInput] = useState(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [template, setTemplate] = useState("");
-  const [templateCategory, setTemplateCategory] = useState("All");
   const [textStyle, setTextStyle] = useState("classic");
   const [location, setLocation] = useState("");
   const [locQuery, setLocQuery] = useState("");
@@ -1326,28 +1285,28 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
           </div>
         )}
         {tool === "template" && (
-          <div className="aipanel studio-panel">
-            <div className="studio-topline">
-              <div><span className="studio-kicker">BLUE PREMIUM PRESENTS</span><b className="studio-title">Blue Studio</b><small>Choose a look for your creation</small></div>
+          <div className="aipanel">
+            <div className="aihead">
+              <b>▣ Template Chuno ({kind.toUpperCase()})</b>
               <button type="button" className="fxdone" onClick={() => setTool(null)}>Done</button>
             </div>
-            <div className="studio-badge-row"><span>▣ {TEMPLATES.length - 1}+ styles</span><span>Photo & video looks</span></div>
-            <div className="studio-category-row" role="tablist" aria-label="Template categories">
-              {TEMPLATE_CATEGORIES.map(category => <button key={category} type="button" className={"studio-category-chip" + (templateCategory === category ? " active" : "")} onClick={() => setTemplateCategory(category)}>{category}</button>)}
-            </div>
-            <div className="studio-template-grid">
-              {TEMPLATES.filter(tp => templateCategory === "All" || tp.category === templateCategory).map(tp => (
-                <button key={tp.id} type="button"
-                  className={"studio-template-card studio-swatch-" + tp.id + (template === (tp.id === "none" ? "" : tp.id) ? " selected" : "")}
-                  aria-pressed={template === (tp.id === "none" ? "" : tp.id)}
-                  onClick={() => { setTemplate(tp.id === "none" ? "" : tp.id); setFilter(tp.filter); setAdj(tp.adj); setTextStyle(tp.textStyle); }}>
-                  <span className="studio-swatch-art" style={{ background: tp.bg, color: tp.color || "#fff" }}><i>{tp.mark}</i><em>BLUE STUDIO</em></span>
-                  <span className="studio-card-info"><b>{tp.name}</b><small>{tp.note}</small></span>
-                  {template === (tp.id === "none" ? "" : tp.id) && <span className="studio-selected">✓</span>}
+            <div className="aipresets">
+              {TEMPLATES.map(tp => (
+                <button
+                  key={tp.id}
+                  type="button"
+                  className={"aipill" + (template === tp.id ? " on" : "")}
+                  onClick={() => {
+                    setTemplate(tp.id === "none" ? "" : tp.id);
+                    setFilter(tp.filter);
+                    setAdj(tp.adj);
+                    setTextStyle(tp.textStyle);
+                  }}
+                >
+                  {tp.name}
                 </button>
               ))}
             </div>
-            <p className="studio-footnote">These 60+ presets apply color and text styling to your selected photo or clip. Full multi-clip timelines, automatic beat sync and native MP4 rendering are separate features and are not included in this preset update.</p>
           </div>
         )}
         {tool === "poll" && (
@@ -1926,6 +1885,80 @@ function SearchTab({ session, go }) {
   );
 }
 
+const BANNER_LIST = [["", "Koi nahi"], ["ocean", "Ocean"], ["aurora", "Aurora"], ["sunset", "Sunset"], ["night", "Night"], ["royal", "Royal"]];
+const GENDER_LIST = [["", "Chuno"], ["male", "Male"], ["female", "Female"], ["other", "Other"], ["none", "Batana nahi chahta"]];
+function EditProfile({ session, onBack, go, onAuthFail }) {
+  const [p, setP] = useState(null);
+  const [f, setF] = useState({ name: "", pronouns: "", bio: "", links: [], banner: "", gender: "" });
+  const [bannerOpen, setBannerOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const set = (k, v) => setF(o => ({ ...o, [k]: v }));
+  useEffect(() => {
+    call("/profile/get", { username: session.username }, session.token).then(d => {
+      setP(d); setF({ name: d.name || "", pronouns: d.pronouns || "", bio: d.bio || "", links: d.links || [], banner: d.banner || "", gender: d.gender || "" });
+    }).catch(e => { if (e.status === 401) return onAuthFail(); setErr(e.message); });
+  }, []);
+  async function pick(e) {
+    const file = e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    setBusy(true); setErr("");
+    try {
+      const photo = await resizePhoto(file);
+      const d = await call("/profile/photo", { photo }, session.token);
+      photos[session.username + ":" + d.photoVer] = Promise.resolve(photo);
+      setP(o => ({ ...o, photoVer: d.photoVer }));
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  }
+  async function save() {
+    setBusy(true); setErr(""); setMsg("");
+    try { await call("/profile/save", { ...f, links: f.links.filter(l => l.trim()) }, session.token); setMsg("Save ho gaya ✓"); setTimeout(onBack, 600); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  }
+  const row = (icon, label, child, onClick) => (
+    <div className={"epr" + (onClick ? " tap" : "")} onClick={onClick}><span className="epi">{RI[icon]}</span><div className="epb"><small>{label}</small>{child}</div></div>
+  );
+  if (!p) return <div className="epage"><p className="empty">{err || "…"}</p></div>;
+  return (
+    <div className="epage">
+      <header className="eph">
+        <button className="gbtn" onClick={onBack} aria-label="Wapas">{RI.back}</button>
+        <h1>Edit Profile</h1>
+        <button className="gbtn" onClick={() => go({ type: "settings" })} aria-label="Settings">{RI.gear}</button>
+      </header>
+      <div className="epav">
+        <div className="epring"><Avatar name={session.username} ver={p.photoVer} token={session.token} mid />
+          <label className="epcam" aria-label="Photo badlo">{RI.cam}<input type="file" accept="image/*" hidden disabled={busy} onChange={pick} /></label>
+        </div>
+        <label className="epedit">{RI.pen} Edit Picture<input type="file" accept="image/*" hidden disabled={busy} onChange={pick} /></label>
+      </div>
+      {row("user", "Name", <input value={f.name} maxLength={30} placeholder="Apna naam" onChange={e => set("name", e.target.value)} />)}
+      {row("at", "Username", <div className="epro">{session.username}</div>)}
+      {row("chat", "Pronouns", <input value={f.pronouns} maxLength={20} placeholder="(Optional)" onChange={e => set("pronouns", e.target.value)} />)}
+      {row("info", "Bio", <textarea rows={2} value={f.bio} maxLength={150} placeholder="Apne baare me likho…" onChange={e => set("bio", e.target.value)} />)}
+      <div className="epr col"><span className="epi">{RI.link}</span>
+        <div className="epb"><small>Links</small>
+          {f.links.map((l, i) => (
+            <div key={i} className="eplink"><input value={l} placeholder="https://…" onChange={e => set("links", f.links.map((x, j) => j === i ? e.target.value : x))} />
+              <button type="button" className="gbtn sm" onClick={() => set("links", f.links.filter((_, j) => j !== i))} aria-label="Hatao">{RI.close}</button></div>
+          ))}
+          {f.links.length < 3 && <button type="button" className="epadd" onClick={() => set("links", [...f.links, ""])}>+ Add link</button>}
+        </div>
+      </div>
+      {row("image", "Banners", <span className="epval">{(BANNER_LIST.find(b => b[0] === f.banner) || BANNER_LIST[0])[1]}</span>, () => setBannerOpen(o => !o))}
+      {bannerOpen && <div className="epbanners">{BANNER_LIST.map(([k, n]) => <button key={k} type="button" className={"epbn bn-" + (k || "none") + (f.banner === k ? " on" : "")} onClick={() => set("banner", k)}>{n}</button>)}</div>}
+      {row("gender", "Gender", <select value={f.gender} onChange={e => set("gender", e.target.value)}>{GENDER_LIST.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>)}
+      <p className="epnote">Gender sirf aapko dikhta hai, doosre nahi dekhte.</p>
+      {err && <div className="eperr">{err}</div>}
+      {msg && <div className="epok">{msg}</div>}
+      <button className="epsave" disabled={busy} onClick={save}>{RI.check} Save Changes</button>
+    </div>
+  );
+}
+
 function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState("");
@@ -1991,7 +2024,7 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
   return (
     <div className="pvwrap">
       {head}
-      <div className="ph premium-profile">
+      <div className={"ph premium-profile" + (p.banner ? " hasbn bn-" + p.banner : "")}>
         <div className="phtop">
           {story
             ? <button className="ring bigring" onClick={() => setShowStory(true)} aria-label="Story dekho"><Avatar name={user} ver={p.photoVer} token={session.token} mid /></button>
@@ -2011,8 +2044,10 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
           </div>
         </div>
         {showStory && story && <StoryViewer groups={[story]} start={0} token={session.token} onClose={() => setShowStory(false)} />}
-        <div className="pname"><Name u={user} /></div>
+        <div className="pname"><Name u={user} />{p.pronouns && <span className="ppro"> · {p.pronouns}</span>}</div>
+        {p.name && <div className="pdisp">{p.name}</div>}
         {p.bio && <p className="pbio">{p.bio}</p>}
+        {!p.locked && (p.links || []).map((l, i) => <a key={i} className="plink" href={l} target="_blank" rel="noopener noreferrer nofollow">{l.replace(/^https?:\/\//, "")}</a>)}
         {p.locked && <p className="pbio muted">🔒 Ye account private hai. Reels dekhne ke liye follow karo.</p>}
         {edit && (
           <div className="editbox">
@@ -2028,7 +2063,7 @@ function ProfileView({ session, user, onBack, go, onAuthFail, toCreate }) {
         <div className={"pbtns" + (p.isMe ? " me" : "")}>
           {p.isMe ? (
             <>
-              <button onClick={() => setEdit(e => !e)}>Edit profile</button>
+              <button onClick={() => go({ type: "editprofile" })}>Edit profile</button>
               <button onClick={share}>Share profile</button>
             </>
           ) : p.iBlocked ? (
