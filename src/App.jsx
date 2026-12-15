@@ -211,6 +211,7 @@ export default function App() {
   if (view && view.type === "profile") page = <ProfileView key={view.user} session={session} user={view.user} onBack={back} go={setView} onAuthFail={logout} />;
   else if (view && view.type === "reel") page = <ReelPage session={session} id={view.id} onBack={back} go={setView} />;
   else if (view && view.type === "reelfeed") page = <ReelFeed session={session} items={view.items} start={view.start} more={view.more} onBack={back} go={setView} />;
+  else if (view && view.type === "notifs") page = <NotifPage session={session} go={setView} onBack={back} onRead={() => setNc(0)} onAuthFail={logout} />;
   else if (view && view.type === "editprofile") page = <EditProfile session={session} onBack={back} go={setView} onAuthFail={logout} />;
   else if (view && view.type === "settings") page = <Settings session={session} onBack={back} onLogout={logout} onLang={changeLang} />;
   else if (tab === "home") page = <MessagesTab session={session} go={setView} onAuthFail={logout} nc={nc} onRead={() => setNc(0)} toSearch={() => { setView(null); setTab("search"); }} toCreate={() => { setView(null); setTab("create"); }} />;
@@ -619,6 +620,7 @@ const RI = {
   mute: svg(<><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M17 9l5 6M22 9l-5 6" /></>),
   back: svg(<path d="M15 5l-7 7 7 7" />),
   close: svg(<path d="M6 6l12 12M18 6L6 18" />),
+  userplus: svg(<><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6" /></>),
   gear: svg(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>),
   user: svg(<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>),
   at: svg(<><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></>),
@@ -1727,6 +1729,41 @@ const ntext = n => n.type === "follow" ? "ne aapko follow kiya"
   : n.where === "story" ? "ne aapko story mein mention kiya"
   : "ne comment mein aapko mention kiya: " + n.text;
 
+function NotifPage({ session, go, onBack, onRead, onAuthFail }) {
+  const [notifs, setNotifs] = useState(null);
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    call("/notifs/list", {}, session.token).then(d => {
+      setNotifs(d.notifs); setSeen(d.seen);
+      call("/notifs/read", {}, session.token).then(onRead).catch(() => {});
+    }).catch(e => { if (e.status === 401) return onAuthFail(); setNotifs([]); });
+  }, []);
+  return (
+    <div className="npage">
+      <header className="eph">
+        <button className="gbtn" onClick={onBack} aria-label="Wapas">{RI.back}</button>
+        <h1>Notifications</h1>
+        <span style={{ width: 44 }} />
+      </header>
+      <div className="list nlist">
+          {(notifs || []).map(n => (
+            <button key={n.id} className={"nrow" + (n.t > seen ? " unread" : "")}
+              onClick={() => n.reel ? go({ type: "reel", id: n.reel }) : go({ type: "profile", user: n.from })}>
+              <span className="nic">{n.type === "follow" ? RI.userplus : n.type === "like" ? RI.up : n.type === "comment" ? RI.chat : RI.at}</span>
+              <Avatar name={n.from} ver={n.photoVer} token={session.token} />
+              <div className="grow">
+                <div className="nt"><b>{n.from}</b> {ntext(n)}</div>
+                <span className="nts">{fmt(n.t)}</span>
+              </div>
+              {n.t > seen && <span className="ndot" />}
+            </button>
+          ))}
+          {notifs && !notifs.length && <p className="nempty">Abhi koi notification nahi hai. Like, comment, mention aur follow yahan dikhenge.</p>}
+        </div>
+    </div>
+  );
+}
+
 let lastSub = "chats";   // reel dekhkar wapas aao to usi tab par (Reels) khule
 function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }) {
   const [sub, setSub0] = useState(lastSub);
@@ -1768,7 +1805,7 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }
         <Logo size={46} />
         <b className="grow">Blue Premium</b>
         <button className="ghost" onClick={toSearch} aria-label={x("search")}>{ICONS.search}</button>
-        <button className={"ghost bell" + (sub === "notifs" ? " on" : "")} onClick={() => setSub(sub === "notifs" ? "chats" : "notifs")} aria-label="Notifications">
+        <button className="ghost bell" onClick={() => go({ type: "notifs" })} aria-label="Notifications">
           {IC.bell}{nc > 0 && <u className="badge">{nc > 9 ? "9+" : nc}</u>}
         </button>
       </header>
@@ -1822,22 +1859,6 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }
           </div>
           {vreels && !vreels.length && <p className="empty">Abhi koi reel nahi hai.</p>}
         </>
-      )}
-      {sub === "notifs" && (
-        <div className="list">
-          {(notifs || []).map(n => (
-            <button key={n.id} className={"row" + (n.t > seen ? " unread" : "")}
-              onClick={() => n.reel ? go({ type: "reel", id: n.reel }) : go({ type: "profile", user: n.from })}>
-              <Avatar name={n.from} ver={n.photoVer} token={session.token} />
-              <div className="grow">
-                <div className="preview nt"><b>{n.from}</b> {ntext(n)}</div>
-                <span className="muted small">{fmt(n.t)}</span>
-              </div>
-              {n.t > seen && <span className="dot" />}
-            </button>
-          ))}
-          {notifs && !notifs.length && <p className="empty">Abhi koi notification nahi hai. Like, comment, mention aur follow yahan dikhenge.</p>}
-        </div>
       )}
     </>
   );

@@ -605,3 +605,29 @@ button.pstatbtn{background:none;color:var(--ink);display:flex;flex-direction:col
 .epage .eph .gbtn{background:linear-gradient(145deg,rgba(255,255,255,.3),rgba(255,255,255,.08))!important;color:#fff!important}
 .epage .eph h1{color:#fff;background:none}
 .premium-profile.hasbn .pstats b,.premium-profile.hasbn .pstatbtn,.premium-profile.hasbn .pstats>div{color:#fff}
+
+/* Notifications: glass 3D, sab kuch white */
+.bpills~.nlist{background:linear-gradient(180deg,#0c34bd,#0a2a99 70%,#0a2380);border-radius:26px 26px 0 0;padding:16px 14px 120px;display:flex;flex-direction:column;gap:12px;min-height:70vh}
+.nrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:22px;color:#fff;
+  background:linear-gradient(145deg,rgba(255,255,255,.26),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.4);
+  backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%);
+  box-shadow:0 10px 24px rgba(3,14,70,.5),0 2px 0 rgba(255,255,255,.25) inset,0 -3px 8px rgba(0,0,0,.18) inset;transition:transform .15s}
+.nrow:active{transform:translateY(2px) scale(.99)}
+.nrow.unread{border-color:#fff;box-shadow:0 10px 24px rgba(3,14,70,.5),0 0 18px rgba(255,255,255,.35),0 2px 0 rgba(255,255,255,.35) inset}
+.nic{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;color:#fff;
+  background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.55),rgba(255,255,255,.12) 60%);border:1px solid rgba(255,255,255,.5);
+  box-shadow:0 6px 12px rgba(3,14,70,.5),inset 0 2px 3px rgba(255,255,255,.6),inset 0 -4px 6px rgba(0,0,40,.3)}
+.nic svg{width:22px;height:22px;filter:drop-shadow(0 2px 2px rgba(0,0,60,.5))}
+.nt{color:#fff;font-size:.98rem;line-height:1.3;overflow-wrap:anywhere}.nt b{color:#fff}
+.nts{color:rgba(255,255,255,.7);font-size:.8rem}
+.ndot{width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 10px #fff;flex:none}
+.nempty{color:#fff;text-align:center;padding:40px 20px;opacity:.9}
+u.badge{background:#fff;color:#0c34bd}
+header.brandtop .bell{width:44px;height:44px;border-radius:50%;padding:0;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.08));border:1px solid rgba(255,255,255,.45);box-shadow:0 6px 14px rgba(3,14,70,.45),inset 0 2px 2px rgba(255,255,255,.55),inset 0 -3px 6px rgba(0,0,40,.25)}
+header.brandtop .bell.on{background:#fff;color:#0c34bd}
+
+.npage{position:fixed;inset:0;z-index:30;overflow-y:auto;padding:14px 14px 40px;color:#fff;background:radial-gradient(120% 60% at 20% 0,#2f6bff 0,transparent 60%),linear-gradient(180deg,#0b3fd1,#0a2a99 60%,#0a2380)}
+.npage>*{max-width:520px;margin-left:auto;margin-right:auto}
+.npage .eph{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;position:static!important;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
+.npage .eph h1{color:#fff;flex:1;text-align:center;font-size:1.4rem}
+.npage .nlist{background:none!important;margin:0!important;padding:0 0 40px!important;min-height:0!important;border-radius:0!important;display:flex;flex-direction:column;gap:12px}
