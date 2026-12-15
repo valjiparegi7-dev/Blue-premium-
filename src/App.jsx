@@ -297,14 +297,67 @@ function parseAiPrompt(rawPrompt) {
   return { filter, adj, overlayText };
 }
 
+const TEMPLATE_CATS = ["Sab", "Trending", "Birthday", "Love", "Festival", "Travel", "Party", "Quotes", "Minimal"];
 const TEMPLATES = [
-  { id: "none", name: "Default", kind: "all", filter: "Normal", adj: [100, 100, 100, 0], textStyle: "classic" },
-  { id: "cinema", name: "Cinema Bar", kind: "all", filter: "Cinema", adj: [98, 120, 95, 10], textStyle: "typewriter" },
-  { id: "neon", name: "Neon Frame", kind: "all", filter: "Neon", adj: [106, 118, 155, 0], textStyle: "neon" },
-  { id: "polaroid", name: "Polaroid", kind: "all", filter: "Vintage", adj: [106, 98, 112, 14], textStyle: "box" },
-  { id: "bold", name: "Bold Impact", kind: "all", filter: "Pop", adj: [108, 116, 145, 4], textStyle: "bold" },
-  { id: "sunset", name: "Golden Hour", kind: "all", filter: "Sunset", adj: [108, 108, 135, 16], textStyle: "gradient" }
+  { id: "none", name: "Default", cat: "Minimal", filter: "Normal", adj: [100, 100, 100, 0], textStyle: "classic", text: "", sticker: "", bg: "linear-gradient(160deg,#cbd5e1,#64748b)" },
+  { id: "cinema", name: "Cinema Bar", cat: "Trending", filter: "Cinema", adj: [98, 120, 95, 10], textStyle: "typewriter", text: "Now Showing", sticker: "🎬", bg: "linear-gradient(160deg,#334155,#0f172a)" },
+  { id: "neon", name: "Neon Frame", cat: "Trending", filter: "Neon", adj: [106, 118, 155, 0], textStyle: "neon", text: "Night Vibes", sticker: "", bg: "linear-gradient(160deg,#0ea5e9,#312e81)" },
+  { id: "polaroid", name: "Polaroid", cat: "Trending", filter: "Vintage", adj: [106, 98, 112, 14], textStyle: "box", text: "Memories", sticker: "", bg: "linear-gradient(160deg,#fde68a,#d97706)" },
+  { id: "bold", name: "Bold Impact", cat: "Trending", filter: "Pop", adj: [108, 116, 145, 4], textStyle: "bold", text: "LET'S GO", sticker: "🔥", bg: "linear-gradient(160deg,#facc15,#dc2626)" },
+  { id: "sunset", name: "Golden Hour", cat: "Travel", filter: "Sunset", adj: [108, 108, 135, 16], textStyle: "gradient", text: "Golden Hour", sticker: "🌅", bg: "linear-gradient(160deg,#fb923c,#be185d)" },
+  { id: "birthday", name: "Happy Birthday", cat: "Birthday", filter: "Beauty", adj: [108, 104, 125, 6], textStyle: "bold", text: "Happy Birthday!", sticker: "🎂", bg: "linear-gradient(160deg,#f9a8d4,#a855f7)" },
+  { id: "bdaygold", name: "Birthday Gold", cat: "Birthday", filter: "Warm", adj: [106, 108, 120, 8], textStyle: "gradient", text: "Many Happy Returns", sticker: "🎉", bg: "linear-gradient(160deg,#fde047,#b45309)" },
+  { id: "love", name: "Love Hearts", cat: "Love", filter: "Dream", adj: [108, 100, 120, 10], textStyle: "classic", text: "Love You", sticker: "❤️", bg: "linear-gradient(160deg,#fda4af,#be123c)" },
+  { id: "couple", name: "Couple Goals", cat: "Love", filter: "Fade", adj: [104, 100, 110, 8], textStyle: "box", text: "Forever Us", sticker: "💑", bg: "linear-gradient(160deg,#fecdd3,#fb7185)" },
+  { id: "diwali", name: "Shubh Diwali", cat: "Festival", filter: "Warm", adj: [108, 112, 130, 10], textStyle: "gradient", text: "Shubh Diwali", sticker: "🪔", bg: "linear-gradient(160deg,#f59e0b,#7c2d12)" },
+  { id: "eid", name: "Eid Mubarak", cat: "Festival", filter: "Cool", adj: [106, 104, 115, 6], textStyle: "classic", text: "Eid Mubarak", sticker: "🌙", bg: "linear-gradient(160deg,#34d399,#065f46)" },
+  { id: "holi", name: "Happy Holi", cat: "Festival", filter: "Vivid", adj: [108, 108, 150, 4], textStyle: "bold", text: "Happy Holi", sticker: "🎨", bg: "linear-gradient(160deg,#f472b6,#22d3ee)" },
+  { id: "newyear", name: "New Year", cat: "Festival", filter: "Noir", adj: [100, 118, 100, 0], textStyle: "neon", text: "Happy New Year", sticker: "🎆", bg: "linear-gradient(160deg,#1e293b,#a16207)" },
+  { id: "travel", name: "Postcard", cat: "Travel", filter: "Vivid", adj: [106, 104, 125, 6], textStyle: "typewriter", text: "Greetings from…", sticker: "✈️", bg: "linear-gradient(160deg,#7dd3fc,#0369a1)" },
+  { id: "film", name: "Film Strip", cat: "Travel", filter: "Vintage", adj: [104, 108, 105, 12], textStyle: "typewriter", text: "", sticker: "📷", bg: "linear-gradient(160deg,#a8a29e,#44403c)" },
+  { id: "party", name: "Party Time", cat: "Party", filter: "Pop", adj: [108, 112, 145, 4], textStyle: "neon", text: "Party Time", sticker: "🥳", bg: "linear-gradient(160deg,#c084fc,#db2777)" },
+  { id: "friends", name: "Best Friends", cat: "Party", filter: "Beauty", adj: [106, 104, 118, 6], textStyle: "box", text: "Best Friends", sticker: "👯", bg: "linear-gradient(160deg,#fcd34d,#f97316)" },
+  { id: "gm", name: "Good Morning", cat: "Quotes", filter: "Warm", adj: [110, 102, 115, 10], textStyle: "gradient", text: "Good Morning", sticker: "☀️", bg: "linear-gradient(160deg,#fef08a,#fb923c)" },
+  { id: "quote", name: "Quote Card", cat: "Quotes", filter: "Noir", adj: [90, 110, 100, 0], textStyle: "classic", text: "Apna quote likho", sticker: "", bg: "linear-gradient(160deg,#475569,#020617)" },
+  { id: "retro", name: "Retro VHS", cat: "Trending", filter: "Fade", adj: [104, 108, 120, 8], textStyle: "typewriter", text: "▶ PLAY", sticker: "", bg: "linear-gradient(160deg,#818cf8,#4c1d95)" },
+  { id: "minimal", name: "Minimal Line", cat: "Minimal", filter: "Normal", adj: [102, 102, 100, 0], textStyle: "classic", text: "", sticker: "", bg: "linear-gradient(160deg,#e2e8f0,#94a3b8)" }
 ];
+const tplById = id => TEMPLATES.find(t => t.id === id);
+
+function TemplateGallery({ initMode, onUse, onClose }) {
+  const [cat, setCat] = useState("Sab");
+  const [sel, setSel] = useState(null);
+  const [mode, setMode] = useState(initMode || "story");
+  const list = TEMPLATES.filter(t => t.id !== "none" && (cat === "Sab" || t.cat === cat));
+  const Prev = ({ tp }) => (
+    <div className="tplprev"><div className={"sfx tpl-" + tp.id} style={{ background: tp.bg }}>
+      {tp.text && <div className={"stext ts-" + tp.textStyle}>{tp.text}</div>}
+      {tp.sticker && <div className="ssticker">{tp.sticker}</div>}
+    </div></div>
+  );
+  return (
+    <div className="tplgal">
+      <header className="eph">
+        <button className="gbtn" onClick={onClose} aria-label="Band karo">{RI.back}</button>
+        <h1>Templates</h1>
+        <span style={{ width: 44 }} />
+      </header>
+      <p className="tplsub">Template chuno, apni photo/video lagao — story ya reel taiyaar.</p>
+      <div className="tplcats">{TEMPLATE_CATS.map(c => <button key={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{c}</button>)}</div>
+      <div className="tplgrid">
+        {list.map(tp => (
+          <button key={tp.id} className={"tplcard" + (sel && sel.id === tp.id ? " on" : "")} onClick={() => setSel(tp)}>
+            <Prev tp={tp} /><b>{tp.name}</b><small>{tp.cat}</small>
+          </button>
+        ))}
+      </div>
+      <div className="tplbar">
+        <div className="tplmodes">{[["story", "Story"], ["reel", "Reel"], ["post", "Post"]].map(([k, n]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{n}</button>)}</div>
+        <button className="tpluse" disabled={!sel} onClick={() => onUse(sel, mode)}>{sel ? "Use: " + sel.name : "Template chuno"}</button>
+      </div>
+    </div>
+  );
+}
 
 const TEXT_STYLES = [
   ["classic", "Classic"],
@@ -1034,7 +1087,7 @@ function MusicPicker({ token, selected, onSelect, onClose, full }) {
   );
 }
 
-function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool, initAud, initMusic }) {
+function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool, initAud, initMusic, initTpl }) {
   const story = kind === "story";
   const [curFile, setCurFile] = useState(file);
   const [src, setSrc] = useState(() => URL.createObjectURL(file));
@@ -1044,12 +1097,12 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
     return () => URL.revokeObjectURL(nextUrl);
   }, [curFile]);
   const [tool, setTool] = useState(initTool || null);
-  const [text, setText] = useState("");
-  const [sticker, setSticker] = useState("");
+  const [text, setText] = useState(initTpl ? initTpl.text || "" : "");
+  const [sticker, setSticker] = useState(initTpl ? initTpl.sticker || "" : "");
   const [mention, setMention] = useState("");
   const [caption, setCaption] = useState("");
-  const [filter, setFilter] = useState("Normal");
-  const [adj, setAdj] = useState(ADJ0);
+  const [filter, setFilter] = useState(initTpl ? initTpl.filter : "Normal");
+  const [adj, setAdj] = useState(initTpl ? initTpl.adj : ADJ0);
   const [music, setMusic] = useState(initMusic || null);
   const [vdur, setVdur] = useState(0);
   const [trim, setTrim] = useState(null);
@@ -1062,8 +1115,8 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
   const [aiNote, setAiNote] = useState("");
   const [aiFileInput, setAiFileInput] = useState(null);
   const [aiBusy, setAiBusy] = useState(false);
-  const [template, setTemplate] = useState("");
-  const [textStyle, setTextStyle] = useState("classic");
+  const [template, setTemplate] = useState(initTpl && initTpl.id !== "none" ? initTpl.id : "");
+  const [textStyle, setTextStyle] = useState(initTpl ? initTpl.textStyle : "classic");
   const [location, setLocation] = useState("");
   const [locQuery, setLocQuery] = useState("");
   const [pollQ, setPollQ] = useState("");
@@ -1299,10 +1352,13 @@ function StoryEditor({ file, isVideo, kind, token, me, onClose, onDone, initTool
                   type="button"
                   className={"aipill" + (template === tp.id ? " on" : "")}
                   onClick={() => {
+                    const prev = tplById(template || "none");
                     setTemplate(tp.id === "none" ? "" : tp.id);
                     setFilter(tp.filter);
                     setAdj(tp.adj);
                     setTextStyle(tp.textStyle);
+                    if (!text || (prev && text === prev.text)) setText(tp.text || "");
+                    if (!sticker || (prev && sticker === prev.sticker)) setSticker(tp.sticker || "");
                   }}
                 >
                   {tp.name}
@@ -1400,6 +1456,8 @@ function Create({ session, done, toSettings }) {
   const [showMusic, setShowMusic] = useState(false);
   const [showAi, setShowAi] = useState(false);
   const [pickedMusic, setPickedMusic] = useState(null);
+  const [showTpl, setShowTpl] = useState(false);
+  const [pendTpl, setPendTpl] = useState(null);
   const inp = useRef(null), want = useRef(null);
   const accGallery = mode === "story" ? "image/*,video/*" : mode === "reel" ? "video/*" : "image/*";
   function choose(accept, capture, tool) {
@@ -1415,12 +1473,13 @@ function Create({ session, done, toSettings }) {
     if (!f) return;
     if (mode === "reel" && !f.type.startsWith("video")) return setErr("Reel ke liye video chuno");
     if (mode === "post" && !f.type.startsWith("image")) return setErr("Post ke liye photo chuno");
-    setErr(""); setSf({ file: f, isVideo: f.type.startsWith("video"), tool: want.current });
+    setErr(""); setSf({ file: f, isVideo: f.type.startsWith("video"), tool: want.current, tpl: pendTpl });
   }
   function useTool(t) {
     setErr("");
     if (t.key === "music") return setShowMusic(true);
     if (t.key === "ai") return setShowAi(true);
+    if (t.key === "template") return setShowTpl(true);
     if (t.only && t.only !== mode) {
       setMode(t.only);
       setErr(t.lb + " ke liye " + t.only.toUpperCase() + " mode select kiya gaya hai — media chuno");
@@ -1430,7 +1489,7 @@ function Create({ session, done, toSettings }) {
     choose(accGallery, null, t.key || "text");
   }
   if (sf) return <StoryEditor file={sf.file} isVideo={sf.isVideo} kind={mode} token={session.token} me={session.username}
-    initTool={sf.tool} initMusic={pickedMusic} initAud={mode === "story" ? aud : "all"} onClose={() => setSf(null)} onDone={() => { setSf(null); done(); }} />;
+    initTool={sf.tool} initTpl={sf.tpl} initMusic={pickedMusic} initAud={mode === "story" ? aud : "all"} onClose={() => { setSf(null); setPendTpl(null); }} onDone={() => { setSf(null); setPendTpl(null); done(); }} />;
 
   const Big = ({ cls, ic, lb, onClick }) => <button className={"cbig " + cls} onClick={onClick}><span>{ic}</span><b>{lb}</b></button>;
   const Small = t => <button key={t.lb} className="csmall" onClick={() => useTool(t)}>{t.isNew && <em>New</em>}<span>{t.ic}</span><b>{t.lb}</b></button>;
@@ -1468,6 +1527,8 @@ function Create({ session, done, toSettings }) {
       <div className="cs-tools">{MORE_TOOLS.map(Small)}</div>
       <div className="cs-err">{err}</div>
       {pickedMusic && <div className="cs-music">🎵 {pickedMusic.name} — {pickedMusic.artist}<button onClick={() => setPickedMusic(null)} aria-label="Gaana hatao">✕</button></div>}
+      {showTpl && <TemplateGallery initMode={mode} onClose={() => setShowTpl(false)}
+        onUse={(tp, m) => { setShowTpl(false); setMode(m); setPendTpl(tp); choose(m === "story" ? "image/*,video/*" : m === "reel" ? "video/*" : "image/*"); }} />}
       {showAi && <AIStudio token={session.token} onClose={() => setShowAi(false)}
         onUse={f => { setShowAi(false); if (mode === "reel") setMode("story"); setErr(""); setSf({ file: f, isVideo: false, tool: null }); }} />}
       {showMusic && <MusicPicker full token={session.token} selected={pickedMusic} onClose={() => setShowMusic(false)}
