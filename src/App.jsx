@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 // App builder /api ko aapke server par bhejta hai.
 // Browser mein alag server ho to .env mein VITE_API_URL set karo.
@@ -922,8 +922,128 @@ function ReelSlide({ r, near, active, muted, setMuted, session, go, onUpdate, on
   );
 }
 
-function ReelFeed({ session, items: init, start, more, onBack, go }) {
-  const [items, setItems] = useState(() => init.map(z => typeof z === "string" ? { id: z } : z));
+// ---------- Ads ----------
+function adEvent(token, id, type) { call("/ads/event", { ad: id, type }, token).catch(() => {}); }
+const adFrame = html => '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#fff;font-family:sans-serif}</style></head><body>' + html + '</body></html>';
+function AdCard({ ad, token }) {
+  const ref = useRef(null), sent = useRef(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || sent.current) return;
+    const io = new IntersectionObserver(es => { if (es[0].isIntersecting && !sent.current) { sent.current = true; adEvent(token, ad.id, "view"); io.disconnect(); } }, { threshold: 0.5 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ad.id]);
+  const open = () => { if (ad.link) { adEvent(token, ad.id, "click"); window.open(ad.link, "_blank", "noopener,noreferrer"); } };
+  return (
+    <div className="adcard" ref={ref}>
+      <span className="adtag">Sponsored</span>
+      {ad.html
+        ? <iframe className="adframe" title="ad" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={adFrame(ad.html)} />
+        : <>
+            {ad.media && (ad.kind === "video" ? <video src={ad.media} muted loop playsInline autoPlay onClick={open} /> : <img src={ad.media} alt={ad.title} onClick={open} />)}
+            <div className="adbody"><b>{ad.title}</b>{ad.text && <p>{ad.text}</p>}{ad.link && <button onClick={open}>{ad.cta || "Dekho"}</button>}</div>
+          </>}
+    </div>
+  );
+}
+function AdSlide({ ad, active, near, token }) {
+  const sent = useRef(false), vr = useRef(null);
+  useEffect(() => {
+    if (active && !sent.current) { sent.current = true; adEvent(token, ad.id, "view"); }
+    if (vr.current) { if (active) vr.current.play().catch(() => {}); else vr.current.pause(); }
+  }, [active]);
+  const open = () => { if (ad.link) { adEvent(token, ad.id, "click"); window.open(ad.link, "_blank", "noopener,noreferrer"); } };
+  return (
+    <section className="rslide">
+      <div className="rinner adslide">
+        <span className="adtag big">Sponsored</span>
+        {ad.html
+          ? (near ? <div className="adwhite"><iframe className="adframe tall" title="ad" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={adFrame(ad.html)} /></div> : null)
+          : <>
+              {ad.media && (ad.kind === "video"
+                ? <video ref={vr} src={near ? ad.media : undefined} muted loop playsInline onClick={open} />
+                : <img src={near ? ad.media : undefined} alt={ad.title} onClick={open} />)}
+              <div className="rshade" />
+              <div className="adinfo"><b>{ad.title}</b>{ad.text && <p>{ad.text}</p>}{ad.link && <button onClick={open}>{ad.cta || "Dekho"}</button>}</div>
+            </>}
+      </div>
+    </section>
+  );
+}
+function AdsManager({ token }) {
+  const blank = { id: "", title: "", text: "", media: "", kind: "image", link: "", cta: "Dekho", html: "", placement: "both", active: true };
+  const [ads, setAds] = useState(null);
+  const [f, setF] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const set = (k, v) => setF(o => ({ ...o, [k]: v }));
+  const load = () => call("/ads/admin/list", {}, token).then(d => setAds(d.ads)).catch(e => setMsg(e.message));
+  useEffect(() => { load(); }, []);
+  async function up(e) {
+    const file = e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    setBusy(true); setMsg("Upload ho raha hai…");
+    try { const kind = file.type.startsWith("video") ? "video" : "image"; set("media", await cloudUpload(file, kind)); set("kind", kind); setMsg("Upload ho gaya ✓"); }
+    catch (er) { setMsg(er.message); }
+    setBusy(false);
+  }
+  async function save() {
+    setBusy(true); setMsg("");
+    try { await call("/ads/admin/save", f, token); setF(blank); setMsg("Ad save ho gaya ✓"); load(); } catch (er) { setMsg(er.message); }
+    setBusy(false);
+  }
+  async function toggle(ad) { await call("/ads/admin/save", { ...ad, active: !ad.active }, token).catch(() => {}); load(); }
+  async function del(ad) { if (!confirm("Ye ad delete karna hai?")) return; await call("/ads/admin/delete", { id: ad.id }, token).catch(() => {}); load(); }
+  return (
+    <div className="admgr">
+      <p className="muted small">Ad Reels ke beech aur Home chat list me "Sponsored" likh kar dikhta hai. Ya to apna ad (photo/video + link) banao, ya kisi ad network ka code neeche paste karo.</p>
+      <div className="adform">
+        <h4>{f.id ? "Ad edit karo" : "Naya ad"}</h4>
+        <input placeholder="Title (jaise: Diwali Sale 50% off)" maxLength={80} value={f.title} onChange={e => set("title", e.target.value)} />
+        <input placeholder="Chhota text (optional)" maxLength={160} value={f.text} onChange={e => set("text", e.target.value)} />
+        <div className="adrow"><input placeholder="Photo/video ka link (https://…)" value={f.media} onChange={e => set("media", e.target.value)} />
+          <label className="mini alt">Upload<input type="file" accept="image/*,video/*" hidden disabled={busy} onChange={up} /></label></div>
+        <input placeholder="Tap karne par kahan jaye (https://…)" value={f.link} onChange={e => set("link", e.target.value)} />
+        <div className="adrow"><input placeholder="Button ka text" maxLength={20} value={f.cta} onChange={e => set("cta", e.target.value)} />
+          <select value={f.placement} onChange={e => set("placement", e.target.value)}><option value="both">Reels + Home</option><option value="reels">Sirf Reels</option><option value="home">Sirf Home</option></select></div>
+        <textarea rows={4} placeholder="Ya ad network ka code yahan paste karo (AdSense / Adsterra / Monetag…) — optional" value={f.html} onChange={e => set("html", e.target.value)} />
+        <label className="adchk"><input type="checkbox" checked={f.active} onChange={e => set("active", e.target.checked)} /> Chalu rakho</label>
+        {msg && <p className="muted small">{msg}</p>}
+        <div className="adrow"><button className="mini" disabled={busy} onClick={save}>{f.id ? "Update karo" : "Ad save karo"}</button>{f.id && <button className="mini alt" onClick={() => { setF(blank); setMsg(""); }}>Cancel</button>}</div>
+      </div>
+      <h4>Aapke ads</h4>
+      {ads === null && <p className="muted small">Load ho raha hai…</p>}
+      {ads && !ads.length && <p className="muted small">Abhi koi ad nahi.</p>}
+      {(ads || []).map(ad => (
+        <div key={ad.id} className={"adrowitem" + (ad.active ? "" : " off")}>
+          <div className="grow"><b>{ad.title || "(network code)"}</b>
+            <small>{ad.placement === "both" ? "Reels + Home" : ad.placement === "reels" ? "Reels" : "Home"}{ad.html ? " • network code" : ""}{ad.active ? "" : " • band"}</small>
+            <small>👁 {ad.views} dikha • 👆 {ad.clicks} tap • {ad.views ? Math.round(ad.clicks / ad.views * 1000) / 10 : 0}% CTR</small></div>
+          <button className="mini alt" onClick={() => setF({ ...blank, ...ad })}>Edit</button>
+          <button className="mini alt" onClick={() => toggle(ad)}>{ad.active ? "Band" : "Chalu"}</button>
+          <button className="mini alt" onClick={() => del(ad)}>🗑</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function interleaveAds(list, from, ads, seed) {
+  if (!ads || !ads.length) return list;
+  const out = []; let n = seed || 0;
+  list.forEach((z, i) => { out.push(z); if (i >= from && (i + 1) % 4 === 0) { out.push({ id: "adslot-" + n, ad: ads[n % ads.length] }); n++; } });
+  return out;
+}
+function ReelFeed(props) {
+  const [ads, setAds] = useState(null);
+  useEffect(() => { call("/ads/list", { where: "reels" }, props.session.token).then(d => setAds(d.ads)).catch(() => setAds([])); }, []);
+  if (ads === null) return <div className="rfeed rwait" />;
+  return <ReelFeedInner {...props} ads={ads} />;
+}
+function ReelFeedInner({ session, items: init, start, more, onBack, go, ads }) {
+  const [items, setItems] = useState(() => interleaveAds(init.map(z => typeof z === "string" ? { id: z } : z), start || 0, ads, 0));
+  const adSeed = useRef(100);
   const [active, setActive] = useState(start || 0);
   const [muted, setMuted] = useState(false);
   const box = useRef(null), busy = useRef(new Set()), done = useRef(!more), cur = useRef(items);
@@ -943,7 +1063,7 @@ function ReelFeed({ session, items: init, start, more, onBack, go }) {
   useEffect(() => {   // paas ki reels ka data pehle se le aao, aakhir ke paas naya feed
     for (let i = Math.max(0, active - 1); i <= active + 2 && i < items.length; i++) {
       const it = items[i];
-      if (it.user || it.gone || busy.current.has(it.id)) continue;
+      if (it.ad || it.user || it.gone || busy.current.has(it.id)) continue;
       busy.current.add(it.id);
       call("/reel/get", { id: it.id }, session.token)
         .then(d => setItems(l => l.map(z => z.id === it.id ? d.reel : z)))
@@ -956,7 +1076,7 @@ function ReelFeed({ session, items: init, start, more, onBack, go }) {
         const have = new Set(cur.current.map(z => z.id));
         const fresh = d.reels.filter(z => !have.has(z.id));
         if (!fresh.length) done.current = true;
-        else setItems(l => [...l, ...fresh.filter(z => !l.some(y => y.id === z.id))]);
+        else setItems(l => [...l, ...interleaveAds(fresh.filter(z => !l.some(y => y.id === z.id)), 0, ads, (adSeed.current += 50))]);
       }).catch(() => { done.current = true; }).finally(() => busy.current.delete("more"));
     }
   }, [active, items.length]);
@@ -971,7 +1091,7 @@ function ReelFeed({ session, items: init, start, more, onBack, go }) {
   return (
     <>
       <div className="rfeed" ref={box} onScroll={onScroll} tabIndex={0} onKeyDown={key}>
-        {items.map((r, i) => (
+        {items.map((r, i) => r.ad ? <AdSlide key={r.id} ad={r.ad} active={i === active} near={Math.abs(i - active) <= 1} token={session.token} /> : (
           <ReelSlide key={r.id} r={r} near={Math.abs(i - active) <= 1} active={i === active} muted={muted} setMuted={setMuted}
             session={session} go={go} onUpdate={update} onDelete={remove} />
         ))}
@@ -1874,6 +1994,8 @@ function NotifPage({ session, go, onBack, onRead, onAuthFail }) {
 let lastSub = "chats";   // reel dekhkar wapas aao to usi tab par (Reels) khule
 function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }) {
   const [sub, setSub0] = useState(lastSub);
+  const [homeAd, setHomeAd] = useState(null);
+  useEffect(() => { call("/ads/list", { where: "home" }, session.token).then(d => setHomeAd(d.ads[0] || null)).catch(() => {}); }, []);
   const setSub = v => { if (["chats", "stories", "reels"].includes(v)) lastSub = v; setSub0(v); };
   const [chats, setChats] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -1923,9 +2045,11 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }
       </div>
       {sub === "chats" && (
         <div className="list chatlist">
-          {chats.map(c => {
+          {chats.map((c, ci) => {
             const unread = c.unread || 0;
             return (
+              <Fragment key={c.with}>
+              {ci === 2 && homeAd && <AdCard ad={homeAd} token={session.token} />}
               <button key={c.with} className={"crow" + (unread ? " unread" : "")} onClick={() => go({ type: "chat", user: c.with })}>
                 <span className="avwrap"><Avatar name={c.with} ver={c.photoVer} token={session.token} lg />{c.online && <u className="on" />}</span>
                 <div className="grow">
@@ -1934,8 +2058,10 @@ function MessagesTab({ session, go, onAuthFail, nc, onRead, toSearch, toCreate }
                 </div>
                 <div className="cmeta"><span>{fmt(c.last.time)}</span>{unread > 0 && <em>{unread > 99 ? "99+" : unread}</em>}</div>
               </button>
+              </Fragment>
             );
           })}
+          {chats.length > 0 && chats.length < 3 && homeAd && <AdCard ad={homeAd} token={session.token} />}
           {loaded && !chats.length && <p className="empty">Abhi koi chat nahi. Search tab se kisi ko dhundo, profile kholo aur Message dabao.</p>}
         </div>
       )}
@@ -2262,6 +2388,8 @@ const LANGNAME = { en: "English", hi: "हिन्दी", gu: "ગુજરા
 
 function Settings({ session, onBack, onLogout, onLang }) {
   const [page, setPage] = useState(null);
+  const [isAdm, setIsAdm] = useState(false);
+  useEffect(() => { call("/ads/admin/list", {}, session.token).then(() => setIsAdm(true)).catch(() => {}); }, []);
   const [s, setS] = useState({ private: false, hideOnline: false, dmOnly: false, storyAud: "followers" });
   const [me, setMe] = useState(null);
   const [cf, setCf] = useState(null);
@@ -2385,6 +2513,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
       <div className="item"><div><span>Likes aur comments ginti chhupao</span><small>Doosre log aapki reels/posts par likes aur comments ki ginti nahi dekhenge. Aap khud apni dekh sakte ho.</small></div><Sw on={s.hideCounts} k="hideCounts" /></div>
     </Page>
   );
+  if (page === "ads") return <Page title="Ads manager"><AdsManager token={tk} /></Page>;
   if (page === "download") return (
     <Page title="Download your information">
       <p className="muted">Apne account, profile aur posts ki copy ek file (JSON) mein download karo.</p>
@@ -2446,6 +2575,7 @@ function Settings({ session, onBack, onLogout, onLang }) {
         <Row icon="🌐" tint="#dcf0ff" label="Language and translations" value={LANGNAME[lang]} to="language" />
         <Row icon="📱" tint="#e1ecff" label="Device permissions" sub="Manage device access" to="perms" />
         <Row icon="⬇️" tint="#e1ecff" label="Download your information" sub="Get a copy of your data" to="download" />
+        {isAdm && <Row icon="📢" tint="#fff1d6" label="Ads manager" sub="Sponsored ads aur network code" to="ads" />}
         <Row icon="♿" tint="#dfeaff" label="Accessibility" sub="Make the app easier to use" to="access" />
         <Sec icon="ℹ️" t="More info and support" />
         <Row icon="🛟" tint="#ffe2e2" label="Help" sub="Get help and support" to="help" />
