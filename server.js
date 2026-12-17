@@ -729,15 +729,26 @@ const cleanAd = b => {
     media: http(b.media), kind: b.kind === "video" ? "video" : "image",
     link: http(b.link), cta: String(b.cta || "Dekho").trim().slice(0, 20),
     html: String(b.html || "").slice(0, 8000),
+    h: Math.max(50, Math.min(700, Number(b.h) || 280)),
     placement: ["reels", "home", "both"].includes(b.placement) ? b.placement : "both",
     active: b.active !== false
   };
 };
+
+// Network ad code ko apne hi domain ke ek chhote page me chalate hain (iframe src), taaki ad scripts ko asli site ka link dikhe.
+app.get("/adframe/:id", h(async (req, res) => {
+  const a = (await store.find("ads", { _id: String(req.params.id || "") }))[0];
+  if (!a || !a.active || !a.html) return res.status(404).send("");
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.set("Cache-Control", "no-store");
+  res.send('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="origin"><style>html,body{margin:0;padding:0;background:#fff;overflow-x:hidden}body{display:flex;justify-content:center}</style></head><body>' + a.html + '</body></html>');
+}));
+
 app.post("/api/ads/list", auth, h(async (req, res) => {
   const where = req.body.where === "home" ? "home" : "reels";
   const list = (await store.find("ads", {})).filter(a => a.active && (a.placement === "both" || a.placement === where));
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  res.json({ ads: list.slice(0, 12).map(a => ({ id: a._id, title: a.title, text: a.text, media: a.media, kind: a.kind, link: a.link, cta: a.cta, html: a.html })) });
+  res.json({ ads: list.slice(0, 12).map(a => ({ id: a._id, title: a.title, text: a.text, media: a.media, kind: a.kind, link: a.link, cta: a.cta, html: a.html, h: a.h || 280 })) });
 }));
 app.post("/api/ads/event", auth, h(async (req, res) => {
   const a = (await store.find("ads", { _id: String(req.body.ad || "") }))[0];
