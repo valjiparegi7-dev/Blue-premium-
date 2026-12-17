@@ -715,6 +715,58 @@ app.post("/api/music/search", auth, h(async (req, res) => {
   res.json({ tracks: [...comm, ...tracks, ...built] });
 }));
 
+
+// ---------- Ads: apne sponsored ads + kisi bhi network ka code ----------
+// Admin: ADMIN_USERS (comma separated) set karo Render me; default "bluepremium".
+const ADMINS = (process.env.ADMIN_USERS || "bluepremium").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+const isAdmin = u => ADMINS.includes(String(u || "").toLowerCase());
+const needAdmin = (req, res) => { if (!isAdmin(req.user)) { res.status(403).json({ error: "Sirf admin ke liye" }); return false; } return true; };
+const cleanAd = b => {
+  const http = u => typeof u === "string" && /^https?:\/\/[^\s]{3,490}$/i.test(u.trim()) ? u.trim() : "";
+  return {
+    title: String(b.title || "").trim().slice(0, 80),
+    text: String(b.text || "").trim().slice(0, 160),
+    media: http(b.media), kind: b.kind === "video" ? "video" : "image",
+    link: http(b.link), cta: String(b.cta || "Dekho").trim().slice(0, 20),
+    html: String(b.html || "").slice(0, 8000),
+    placement: ["reels", "home", "both"].includes(b.placement) ? b.placement : "both",
+    active: b.active !== false
+  };
+};
+app.post("/api/ads/list", auth, h(async (req, res) => {
+  const where = req.body.where === "home" ? "home" : "reels";
+  const list = (await store.find("ads", {})).filter(a => a.active && (a.placement === "both" || a.placement === where));
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  res.json({ ads: list.slice(0, 12).map(a => ({ id: a._id, title: a.title, text: a.text, media: a.media, kind: a.kind, link: a.link, cta: a.cta, html: a.html })) });
+}));
+app.post("/api/ads/event", auth, h(async (req, res) => {
+  const a = (await store.find("ads", { _id: String(req.body.ad || "") }))[0];
+  if (!a) return res.json({ ok: true });
+  const key = req.body.type === "click" ? "clicks" : "views";
+  await store.put("ads", a._id, { ...a, [key]: (a[key] || 0) + 1 });
+  res.json({ ok: true });
+}));
+app.post("/api/ads/admin/list", auth, h(async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  res.json({ ads: (await store.find("ads", {})).sort((a, b) => (b.t || 0) - (a.t || 0)).map(({ _id, ...r }) => ({ id: _id, views: 0, clicks: 0, ...r })) });
+}));
+app.post("/api/ads/admin/save", auth, h(async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  const d = cleanAd(req.body);
+  if (!d.html && !d.media) return res.status(400).json({ error: "Ya to photo/video do, ya network ka ad code daalo" });
+  if (!d.html && !d.title) return res.status(400).json({ error: "Title likho" });
+  const id = String(req.body.id || "");
+  const ex = id ? (await store.find("ads", { _id: id }))[0] : null;
+  const nid = ex ? id : newId();
+  await store.put("ads", nid, { views: 0, clicks: 0, ...(ex || {}), ...d, t: ex ? ex.t : Date.now() });
+  res.json({ ok: true, id: nid });
+}));
+app.post("/api/ads/admin/delete", auth, h(async (req, res) => {
+  if (!needAdmin(req, res)) return;
+  await store.del("ads", String(req.body.id || ""));
+  res.json({ ok: true });
+}));
+
 // ---------- Followers / Following lists ----------
 app.post("/api/follow/list", auth, h(async (req, res) => {
   const u = cleanUser(req.body.username), type = req.body.type === "following" ? "following" : "followers";

@@ -77,3 +77,4 @@ Check: https://aapka-url.onrender.com/api/health  ->  {"ok":true,"db":"mongodb"}
 - v18.15.0: Browser ka upar ka hissa white (theme-color). Naya Template Gallery: 21 templates (Trending, Birthday, Love, Festival, Travel, Party, Quotes, Minimal), template chuno -> photo/video lagao -> story/reel/post.
 - v18.16.0: Story kisne dekhi (viewers list), story delete, reel views count. server.js: /api/story/view, /story/viewers, /story/delete, /reel/view.
 - v18.17.0: Community music library: story/reel me lagaya gaana sabke liye Music library (👥 Community tab) me aa jata hai, use count ke saath.
+- v18.18.0: Ads system. Settings -> Ads manager (sirf admin: username `bluepremium`, ya Render me ADMIN_USERS=user1,user2). Apna ad (photo/video + link) ya kisi bhi ad network ka code paste karo. Reels me har 4 reel ke baad aur Home chat list me "Sponsored" ad dikhta hai. Views/taps/CTR ginti.
