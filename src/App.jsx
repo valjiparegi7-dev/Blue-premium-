@@ -939,7 +939,7 @@ function AdCard({ ad, token }) {
     <div className="adcard" ref={ref}>
       <span className="adtag">Sponsored</span>
       {ad.html
-        ? <iframe className="adframe" title="ad" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={adFrame(ad.html)} />
+        ? <iframe className="adframe" title="ad" style={{ height: (ad.h || 280) + "px" }} sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" src={"/adframe/" + ad.id} />
         : <>
             {ad.media && (ad.kind === "video" ? <video src={ad.media} muted loop playsInline autoPlay onClick={open} /> : <img src={ad.media} alt={ad.title} onClick={open} />)}
             <div className="adbody"><b>{ad.title}</b>{ad.text && <p>{ad.text}</p>}{ad.link && <button onClick={open}>{ad.cta || "Dekho"}</button>}</div>
@@ -959,7 +959,7 @@ function AdSlide({ ad, active, near, token }) {
       <div className="rinner adslide">
         <span className="adtag big">Sponsored</span>
         {ad.html
-          ? (near ? <div className="adwhite"><iframe className="adframe tall" title="ad" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={adFrame(ad.html)} /></div> : null)
+          ? (near ? <div className="adwhite"><iframe className="adframe tall" title="ad" style={{ height: Math.min((ad.h || 280) + 40, 600) + "px" }} sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" src={"/adframe/" + ad.id} /></div> : null)
           : <>
               {ad.media && (ad.kind === "video"
                 ? <video ref={vr} src={near ? ad.media : undefined} muted loop playsInline onClick={open} />
@@ -972,7 +972,7 @@ function AdSlide({ ad, active, near, token }) {
   );
 }
 function AdsManager({ token }) {
-  const blank = { id: "", title: "", text: "", media: "", kind: "image", link: "", cta: "Dekho", html: "", placement: "both", active: true };
+  const blank = { id: "", title: "", text: "", media: "", kind: "image", link: "", cta: "Dekho", html: "", placement: "both", active: true, h: 280 };
   const [ads, setAds] = useState(null);
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
@@ -1008,6 +1008,7 @@ function AdsManager({ token }) {
         <div className="adrow"><input placeholder="Button ka text" maxLength={20} value={f.cta} onChange={e => set("cta", e.target.value)} />
           <select value={f.placement} onChange={e => set("placement", e.target.value)}><option value="both">Reels + Home</option><option value="reels">Sirf Reels</option><option value="home">Sirf Home</option></select></div>
         <textarea rows={4} placeholder="Ya ad network ka code yahan paste karo (AdSense / Adsterra / Monetag…) — optional" value={f.html} onChange={e => set("html", e.target.value)} />
+        <div className="adrow"><input type="number" min="50" max="700" placeholder="Ad ki ooncha'i (px): 300x250 ke liye 280" value={f.h} onChange={e => set("h", e.target.value)} /></div>
         <label className="adchk"><input type="checkbox" checked={f.active} onChange={e => set("active", e.target.checked)} /> Chalu rakho</label>
         {msg && <p className="muted small">{msg}</p>}
         <div className="adrow"><button className="mini" disabled={busy} onClick={save}>{f.id ? "Update karo" : "Ad save karo"}</button>{f.id && <button className="mini alt" onClick={() => { setF(blank); setMsg(""); }}>Cancel</button>}</div>
